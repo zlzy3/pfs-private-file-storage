@@ -1,0 +1,27 @@
+[package]
+name = "pfs-bin"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "pfs"
+path = "src/main.rs"
+
+[dependencies]
+pfs-core = { path = "../pfs-core" }
+pfs-store = { path = "../pfs-store" }
+pfs-auth = { path = "../pfs-auth" }
+pfs-fs = { path = "../pfs-fs" }
+pfs-api = { path = "../pfs-api" }
+tokio.workspace = true
+axum.workspace = true
+clap.workspace = true
+toml.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+uuid.workspace = true
+libc.workspace = true

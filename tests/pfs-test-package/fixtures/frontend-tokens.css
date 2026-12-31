@@ -1,0 +1,155 @@
+/* ============================================================
+   PFS Design Tokens v1.0.1 — 前端落地版
+   来源：PFS-UI-001 视觉设计规范（页面 :root 为准）
+   修正：补齐 8.1 节缺失的 --d-* / --t-* / --s-5,10,16 / --ease，
+        统一 --f-display 字体栈（与页面 :root 一致）
+   用法：<link rel="stylesheet" href="/assets/tokens.css">
+        禁止在 HTML 内联 style，配合 CSP style-src 'self'
+   ============================================================ */
+
+:root {
+  /* ---------- 品牌主色 · 深松绿 ---------- */
+  --c-primary-900: #0A3F34;
+  --c-primary-700: #0E5A4A;
+  --c-primary-600: #126B58;
+  --c-primary-100: #DCEBE5;
+  --c-primary-050: #EDF5F1;
+
+  /* ---------- 中性 · 暖纸 ---------- */
+  --c-paper: #F2EFE8;
+  --c-paper-2: #E8E4DA;
+  --c-surface: #FFFFFF;
+  --c-ink: #16211F;
+  --c-ink-2: #3C4A48;
+  --c-muted: #5C7073;
+  --c-line: #D9D4C7;
+  --c-line-soft: #E8E4DA;
+
+  /* ---------- 语义 ---------- */
+  --c-success: #1E6B45;
+  --c-success-bg: #E3F0E8;
+  --c-warning: #8F5310;
+  --c-warning-bg: #FBF0DF;
+  --c-danger: #A82A20;
+  --c-danger-bg: #FBE9E6;
+  --c-info: #2A5C8A;
+  --c-info-bg: #E6EEF6;
+  --c-accent: #C97A1E; /* 仅图形 / ≥24px 大字，禁止正文 */
+
+  /* ---------- 深色主题（可选增强，v1.0 默认不启用） ---------- */
+  --d-bg: #0F1B1F;
+  --d-surface: #16262B;
+  --d-surface-2: #1D3036;
+  --d-ink: #E8E4DA;
+  --d-ink-2: #B9C6C4;
+  --d-muted: #8FA3A3;
+  --d-line: #2A3F45;
+  --d-primary: #4FB79B;
+
+  /* ---------- 字体栈（全部系统字体，不加载外部字体） ---------- */
+  --f-display: "Noto Serif SC", "Songti SC", "Source Han Serif SC", Georgia, serif;
+  --f-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --f-mono: ui-monospace, "SFMono-Regular", "JetBrains Mono", Menlo, Consolas, monospace;
+
+  /* ---------- 字号 ---------- */
+  --t-xs: 12px;
+  --t-sm: 13px;
+  --t-base: 14px;
+  --t-md: 16px;
+  --t-lg: 20px;
+  --t-xl: 26px;
+  --t-2xl: 34px;
+  --t-3xl: 44px;
+
+  /* ---------- 间距 4pt 基准 ---------- */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-8: 32px;
+  --s-10: 40px;
+  --s-12: 48px;
+  --s-16: 64px;
+
+  /* ---------- 圆角 / 阴影 / 动效 ---------- */
+  --r-sm: 3px;
+  --r-md: 5px;
+  --r-lg: 8px;
+  --sh-1: 0 1px 2px rgba(22, 33, 31, .06);
+  --sh-2: 0 4px 14px rgba(22, 33, 31, .10);
+  --sh-3: 0 18px 48px rgba(22, 33, 31, .18);
+  --ease: cubic-bezier(.2, .7, .3, 1);
+
+  /* ---------- 布局 ---------- */
+  --w-sidebar: 216px;
+  --w-sidebar-sm: 200px;
+  --w-content-max: 1440px;
+  --w-drawer: 420px;
+  --w-modal: 440px;
+  --w-modal-lg: 560px;
+  --h-row: 44px;
+  --h-control: 36px;
+  --h-control-sm: 30px;
+  --h-control-lg: 44px;
+  --dur: 150ms;
+}
+
+/* 深色主题：仅在 <html data-theme="dark"> 时生效。
+   v1.0 不启用；启用前需补齐 4 组语义色并重测对比度（见评审单 F-11）。 */
+[data-theme="dark"] {
+  --c-paper: var(--d-bg);
+  --c-paper-2: var(--d-surface-2);
+  --c-surface: var(--d-surface);
+  --c-ink: var(--d-ink);
+  --c-ink-2: var(--d-ink-2);
+  --c-muted: var(--d-muted);
+  --c-line: var(--d-line);
+  --c-line-soft: var(--d-line);
+  --c-primary-700: var(--d-primary);
+  --c-primary-600: var(--d-primary);
+  --c-primary-100: #1D3036;
+  --c-primary-050: #16262B;
+}
+
+/* 焦点环：2px 主色 + 2px 偏移（全局唯一写法） */
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--c-primary-700);
+  outline-offset: 2px;
+}
+
+/* 动效降级 */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ============================================================
+   前端落地补充令牌（v1.0.1 · 仅派生值，不新增色相）
+   目的：app.css 内禁止出现字面色值（CI 守卫），
+        设计稿中直接写死的 #fff / 边框色 / 遮罩色在此集中声明。
+   ============================================================ */
+:root {
+  --c-on-primary: #FFFFFF;          /* 主色底上的文字 */
+  --c-placeholder: #9AA9AA;         /* 占位符，禁止用于正文 */
+  --c-danger-line: #E3BDB8;
+  --c-warning-line: #EBD3AE;
+  --c-info-line: #C9DBEC;
+  --c-success-line: #BFDCCB;
+  --c-skeleton-hi: #F1EDE4;
+  --c-overlay: rgba(22, 33, 31, .40);   /* 抽屉/弹窗遮罩 40% */
+  --c-side-ink: #DCEBE5;            /* 侧栏文字 */
+  --c-side-ink-2: #B9D3CB;
+  --c-side-ink-3: #8FB3A9;
+  --c-side-line: rgba(255, 255, 255, .12);
+  --c-side-hover: rgba(255, 255, 255, .07);
+  --c-side-active: rgba(255, 255, 255, .12);
+  --c-focus-ring: rgba(14, 90, 74, .12);
+  --c-focus-ring-danger: rgba(168, 42, 32, .10);
+  --c-grid-line: rgba(255, 255, 255, .16);
+}

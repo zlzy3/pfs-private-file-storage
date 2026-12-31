@@ -1,0 +1,363 @@
+{
+  "tokens_in_file": 69,
+  "pages": [
+    {
+      "name": "login",
+      "path": "/login",
+      "viewport": 1440,
+      "vars": {
+        "--c-paper": "#F2EFE8",
+        "--c-surface": "#FFFFFF",
+        "--c-ink": "#16211F",
+        "--c-primary-700": "#0E5A4A",
+        "--c-line": "#D9D4C7",
+        "--f-sans": "-apple-system, BlinkMacSystemFont, \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei\", sans-serif",
+        "--f-display": "\"Noto Serif SC\", \"Songti SC\", \"Source Han Serif SC\", Georgia, serif",
+        "--t-base": "14px",
+        "--s-4": "16px",
+        "--r-md": "5px",
+        "--h-control": "36px"
+      },
+      "bodyBg": "rgb(242, 239, 232)",
+      "bodyColor": "rgb(22, 33, 31)",
+      "bodyFont": "-apple-system, BlinkMacSystemFont, \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei\", sans-serif",
+      "bodySize": "14px",
+      "btnHeight": "30px",
+      "btnRadius": "5px",
+      "h1Font": "\"Noto Serif SC\", \"Songti SC\", \"Source Han Serif SC\", Georgia, serif",
+      "h1Size": "22px",
+      "scrollW": 1440,
+      "clientW": 1440,
+      "title": "PFS 管理控制台"
+    },
+    {
+      "name": "login",
+      "path": "/login",
+      "viewport": 375,
+      "scrollW": 375,
+      "clientW": 375
+    },
+    {
+      "name": "users",
+      "path": "/admin/users",
+      "viewport": 1440,
+      "vars": {
+        "--c-paper": "#F2EFE8",
+        "--c-surface": "#FFFFFF",
+        "--c-ink": "#16211F",
+        "--c-primary-700": "#0E5A4A",
+        "--c-line": "#D9D4C7",
+        "--f-sans": "-apple-system, BlinkMacSystemFont, \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei\", sans-serif",
+        "--f-display": "\"Noto Serif SC\", \"Songti SC\", \"Source Han Serif SC\", Georgia, serif",
+        "--t-base": "14px",
+        "--s-4": "16px",
+        "--r-md": "5px",
+        "--h-control": "36px"
+      },
+      "bodyBg": "rgb(242, 239, 232)",
+      "bodyColor": "rgb(22, 33, 31)",
+      "bodyFont": "-apple-system, BlinkMacSystemFont, \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei\", sans-serif",
+      "bodySize": "14px",
+      "btnHeight": "28px",
+      "btnRadius": "3px",
+      "h1Font": "\"Noto Serif SC\", \"Songti SC\", \"Source Han Serif SC\", Georgia, serif",
+      "h1Size": "19px",
+      "scrollW": 1440,
+      "clientW": 1440,
+      "title": "PFS 管理控制台"
+    },
+    {
+      "name": "users",
+      "path": "/admin/users",
+      "viewport": 375,
+      "scrollW": 375,
+      "clientW": 375
+    },
+    {
+      "name": "user-detail",
+      "path": "/admin/users/2",
+      "viewport": 1440,
+      "vars": {
+        "--c-paper": "#F2EFE8",
+        "--c-surface": "#FFFFFF",
+        "--c-ink": "#16211F",
+        "--c-primary-700": "#0E5A4A",
+        "--c-line": "#D9D4C7",
+        "--f-sans": "-apple-system, BlinkMacSystemFont, \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei\", sans-serif",
+        "--f-display": "\"Noto Serif SC\", \"Songti SC\", \"Source Han Serif SC\", Georgia, serif",
+        "--t-base": "14px",
+        "--s-4": "16px",
+        "--r-md": "5px",
+        "--h-control": "36px"
+      },
+      "bodyBg": "rgb(242, 239, 232)",
+      "bodyColor": "rgb(22, 33, 31)",
+      "bodyFont": "-apple-system, BlinkMacSystemFont, \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei\", sans-serif",
+      "bodySize": "14px",
+      "btnHeight": "28px",
+      "btnRadius": "3px",
+      "h1Font": "\"Noto Serif SC\", \"Songti SC\", \"Source Han Serif SC\", Georgia, serif",
+      "h1Size": "19px",
+      "scrollW": 1440,
+      "clientW": 1440,
+      "title": "PFS 管理控制台"
+    },
+    {
+      "name": "user-detail",
+      "path": "/admin/users/2",
+      "viewport": 375,
+      "scrollW": 375,
+      "clientW": 375
+    },
+    {
+      "name": "audit",
+      "path": "/admin/audit",
+      "viewport": 1440,
+      "vars": {
+        "--c-paper": "#F2EFE8",
+        "--c-surface": "#FFFFFF",
+        "--c-ink": "#16211F",
+        "--c-primary-700": "#0E5A4A",
+        "--c-line": "#D9D4C7",
+        "--f-sans": "-apple-system, BlinkMacSystemFont, \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei\", sans-serif",
+        "--f-display": "\"Noto Serif SC\", \"Songti SC\", \"Source Han Serif SC\", Georgia, serif",
+        "--t-base": "14px",
+        "--s-4": "16px",
+        "--r-md": "5px",
+        "--h-control": "36px"
+      },
+      "bodyBg": "rgb(242, 239, 232)",
+      "bodyColor": "rgb(22, 33, 31)",
+      "bodyFont": "-apple-system, BlinkMacSystemFont, \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei\", sans-serif",
+      "bodySize": "14px",
+      "btnHeight": "28px",
+      "btnRadius": "3px",
+      "h1Font": "\"Noto Serif SC\", \"Songti SC\", \"Source Han Serif SC\", Georgia, serif",
+      "h1Size": "19px",
+      "scrollW": 1440,
+      "clientW": 1440,
+      "title": "PFS 管理控制台"
+    },
+    {
+      "name": "audit",
+      "path": "/admin/audit",
+      "viewport": 375,
+      "scrollW": 375,
+      "clientW": 375
+    },
+    {
+      "name": "status",
+      "path": "/admin/status",
+      "viewport": 1440,
+      "vars": {
+        "--c-paper": "#F2EFE8",
+        "--c-surface": "#FFFFFF",
+        "--c-ink": "#16211F",
+        "--c-primary-700": "#0E5A4A",
+        "--c-line": "#D9D4C7",
+        "--f-sans": "-apple-system, BlinkMacSystemFont, \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei\", sans-serif",
+        "--f-display": "\"Noto Serif SC\", \"Songti SC\", \"Source Han Serif SC\", Georgia, serif",
+        "--t-base": "14px",
+        "--s-4": "16px",
+        "--r-md": "5px",
+        "--h-control": "36px"
+      },
+      "bodyBg": "rgb(242, 239, 232)",
+      "bodyColor": "rgb(22, 33, 31)",
+      "bodyFont": "-apple-system, BlinkMacSystemFont, \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei\", sans-serif",
+      "bodySize": "14px",
+      "btnHeight": "28px",
+      "btnRadius": "3px",
+      "h1Font": "\"Noto Serif SC\", \"Songti SC\", \"Source Han Serif SC\", Georgia, serif",
+      "h1Size": "19px",
+      "scrollW": 1440,
+      "clientW": 1440,
+      "title": "PFS 管理控制台"
+    },
+    {
+      "name": "status",
+      "path": "/admin/status",
+      "viewport": 375,
+      "scrollW": 375,
+      "clientW": 375
+    }
+  ],
+  "checks": [
+    {
+      "name": "login 375px 无横向溢出",
+      "ok": true,
+      "detail": "scrollW=375 clientW=375"
+    },
+    {
+      "name": "login 375px 主控件触控目标 >= 44px",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "users 375px 无横向溢出",
+      "ok": true,
+      "detail": "scrollW=375 clientW=375"
+    },
+    {
+      "name": "users 375px 主控件触控目标 >= 44px",
+      "ok": false,
+      "detail": "[{'txt': '☰', 'h': 36}, {'txt': '详情', 'h': 36}]"
+    },
+    {
+      "name": "user-detail 375px 无横向溢出",
+      "ok": true,
+      "detail": "scrollW=375 clientW=375"
+    },
+    {
+      "name": "user-detail 375px 主控件触控目标 >= 44px",
+      "ok": false,
+      "detail": "[{'txt': '☰', 'h': 36}]"
+    },
+    {
+      "name": "audit 375px 无横向溢出",
+      "ok": true,
+      "detail": "scrollW=375 clientW=375"
+    },
+    {
+      "name": "audit 375px 主控件触控目标 >= 44px",
+      "ok": false,
+      "detail": "[{'txt': '☰', 'h': 36}, {'txt': '加载更多', 'h': 36}]"
+    },
+    {
+      "name": "status 375px 无横向溢出",
+      "ok": true,
+      "detail": "scrollW=375 clientW=375"
+    },
+    {
+      "name": "status 375px 主控件触控目标 >= 44px",
+      "ok": false,
+      "detail": "[{'txt': '☰', 'h': 36}]"
+    },
+    {
+      "name": "令牌变量全部存在",
+      "ok": true,
+      "detail": "missing=[]"
+    },
+    {
+      "name": "令牌取值与规范一致",
+      "ok": true,
+      "detail": "mismatch=[]"
+    },
+    {
+      "name": "焦点环可见",
+      "ok": true,
+      "detail": "{'tag': 'A', 'outline': 'solid 2px rgb(14, 90, 74)', 'offset': '2px'}"
+    },
+    {
+      "name": "桌面控件最小高度 >= 30px（--h-control-sm）",
+      "ok": false,
+      "detail": "count=1 sample=[{'tag': 'BUTTON', 'cls': '', 'id': 'pfs-logout', 'h': 28, 'w': 66}]"
+    },
+    {
+      "name": "空态可见",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "加载态（骨架屏）可见",
+      "ok": true,
+      "detail": "count=50"
+    },
+    {
+      "name": "错误态可见",
+      "ok": true,
+      "detail": "count=1"
+    },
+    {
+      "name": "无意外 console 报错",
+      "ok": true,
+      "detail": "[]"
+    }
+  ],
+  "diffs": [
+    {
+      "page": "users",
+      "kind": "narrow-primary-target",
+      "items": [
+        {
+          "txt": "☰",
+          "h": 36
+        },
+        {
+          "txt": "详情",
+          "h": 36
+        },
+        {
+          "txt": "详情",
+          "h": 36
+        },
+        {
+          "txt": "详情",
+          "h": 36
+        },
+        {
+          "txt": "详情",
+          "h": 36
+        },
+        {
+          "txt": "详情",
+          "h": 36
+        }
+      ]
+    },
+    {
+      "page": "user-detail",
+      "kind": "narrow-primary-target",
+      "items": [
+        {
+          "txt": "☰",
+          "h": 36
+        }
+      ]
+    },
+    {
+      "page": "audit",
+      "kind": "narrow-primary-target",
+      "items": [
+        {
+          "txt": "☰",
+          "h": 36
+        },
+        {
+          "txt": "加载更多",
+          "h": 36
+        }
+      ]
+    },
+    {
+      "page": "status",
+      "kind": "narrow-primary-target",
+      "items": [
+        {
+          "txt": "☰",
+          "h": 36
+        }
+      ]
+    }
+  ],
+  "token_missing": [],
+  "token_mismatch": [],
+  "focus": {
+    "tag": "A",
+    "outline": "solid 2px rgb(14, 90, 74)",
+    "offset": "2px"
+  },
+  "small_targets": [
+    {
+      "tag": "BUTTON",
+      "cls": "",
+      "id": "pfs-logout",
+      "h": 28,
+      "w": 66
+    }
+  ],
+  "console_errors": [
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+  ]
+}

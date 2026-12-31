@@ -1,0 +1,41 @@
+[Unit]
+Description=PFS Private File Storage Service
+Documentation=file:///opt/pfs/DEPLOY.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# 主进程需要 root 才能 fork 后 setuid 降权（见 pfs-fs worker.rs）；沙箱收敛其余权限。
+ExecStart=/usr/local/bin/pfs serve --config /etc/pfs/config.toml
+Restart=on-failure
+RestartSec=3
+# 优雅退出：SIGTERM 后等待在途请求结束（AA-20 要求 40s 内退出）
+KillSignal=SIGTERM
+TimeoutStopSec=40
+LimitNOFILE=65535
+LimitNPROC=4096
+
+# ---- 沙箱（systemd 层收敛）----
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=false
+NoNewPrivileges=false
+# 仅允许写数据目录与日志目录
+ReadWritePaths=/srv/pfs /var/log/pfs
+# 仅允许 AF_UNIX / AF_INET / AF_INET6
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+# 禁止提权到其它 capability（保留 setuid/setgid 所需）
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER
+AmbientCapabilities=
+# 环境变量：JWT 密钥从文件读取，避免出现在 unit 中
+EnvironmentFile=-/etc/pfs/pfs.env
+Environment=RUST_LOG=info
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,45 @@
+# /etc/pfs/config.toml —— PFS 生产配置样例（PFS-S01/S02/S03 整改后）
+# 权限：chown root:root && chmod 600（含 jwt_secret 时）
+
+[server]
+# 仅监听回环，由本机 Nginx 终止 TLS（PFS-S03）
+listen = "127.0.0.1:8080"
+request_timeout_secs = 30
+max_body_bytes = 2147483648   # 2 GiB
+
+[auth]
+# 生产环境请用环境变量 PFS_JWT_SECRET 覆盖（见 /etc/pfs/pfs.env），此处留空
+jwt_secret = ""
+jwt_ttl_secs = 43200
+password_min_len = 10
+# PFS-S02：关闭公开自助注册，由管理员在 /admin/users 创建账号
+allow_register = false
+# 若确需开启注册，必须设置邀请码（非空即校验）
+register_invite_code = ""
+# PFS-S01：连续 5 次登录失败锁定 15 分钟
+login_max_failures = 5
+login_lock_secs = 900
+
+[storage]
+root = "/srv/pfs"
+data_dir = "/srv/pfs/data"
+tmp_dir = "/srv/pfs/tmp"
+trash_retention_days = 30
+max_file_bytes = 2147483648
+min_free_bytes = 1073741824
+
+[quota]
+default_quota_bytes = 10737418240
+
+[limits]
+max_concurrent_uploads_global = 64
+max_concurrent_uploads_per_user = 3
+max_path_depth = 64
+max_path_bytes = 1024
+
+[uid]
+base = 20000
+
+[gc]
+tmp_max_age_secs = 3600
+interval_secs = 600

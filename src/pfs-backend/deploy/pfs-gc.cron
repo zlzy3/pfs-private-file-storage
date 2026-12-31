@@ -1,0 +1,6 @@
+# /etc/cron.d/pfs-gc
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+# 每日 03:00 对账 INV-1 并清理 tmp（PFS-S10 / 架构 9.7）
+0 3 * * * root /usr/local/bin/pfs check --config /etc/pfs/config.toml >> /var/log/pfs/check.log 2>&1
+5 3 * * * root /usr/local/bin/pfs gc --config /etc/pfs/config.toml >> /var/log/pfs/gc.log 2>&1

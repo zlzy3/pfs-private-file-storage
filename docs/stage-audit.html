@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head><script data-tmly-media-guard="1">(function(){"use strict";
+var T=window.__tmly||(window.__tmly=(function(){
+var o={},n=String(window.name||"");
+if(n.slice(0,5)==="tmly:"){n.slice(5).split("&").forEach(function(kv){
+var i=kv.indexOf("=");if(i>0){o[kv.slice(0,i)]=kv.slice(i+1)}})}
+return o})());
+if(T.presentation!=="preview"){return}
+var K="tmly:media-muted:"+String(location.pathname).replace(/[^/]*$/,"");
+var muted=false;try{muted=localStorage.getItem(K)==="1"}catch(e){}
+var gestured=false;
+["pointerdown","mousedown","keydown","touchstart"].forEach(function(t){
+document.addEventListener(t,function(){gestured=true},{capture:true,passive:true})});
+function remember(m){muted=m;try{m?localStorage.setItem(K,"1"):localStorage.removeItem(K)}catch(e){}}
+function announcePaused(el){try{el.dispatchEvent(new Event("pause"))}catch(e){}}
+function harden(el){
+el.autoplay=false;el.removeAttribute("autoplay");
+if(el.getAttribute("preload")==="auto"){el.setAttribute("preload","none")}
+if(muted){el.muted=true}
+if(!gestured&&!el.paused){try{el.pause()}catch(e){}}}
+var play=HTMLMediaElement.prototype.play;
+HTMLMediaElement.prototype.play=function(){
+if(!gestured){announcePaused(this);
+return Promise.reject(new DOMException("Artifact audio needs a user gesture","NotAllowedError"))}
+if(muted){remember(false);this.muted=false}
+return play.apply(this,arguments)};
+var acProtos=[];
+function guardAC(n){
+var N=window[n];if(!N||!N.prototype){return}
+if(acProtos.indexOf(N.prototype)<0){acProtos.push(N.prototype);
+var res=N.prototype.resume;
+if(typeof res==="function"){N.prototype.resume=function(){
+if(!gestured){return Promise.reject(new DOMException("Artifact audio needs a user gesture","NotAllowedError"))}
+if(muted){remember(false)}
+return res.apply(this,arguments)}}}
+var W=function(o){var c=arguments.length?new N(o):new N();
+if(!gestured){try{c.suspend()}catch(e){}}return c};
+W.prototype=N.prototype;try{window[n]=W}catch(e){}}
+guardAC("AudioContext");guardAC("webkitAudioContext");
+document.addEventListener("play",function(e){
+var el=e.target;if(el instanceof HTMLMediaElement&&!gestured){try{el.pause()}catch(err){}}},true);
+document.addEventListener("pause",function(e){
+if(e.target instanceof HTMLMediaElement&&gestured){remember(true)}},true);
+document.addEventListener("volumechange",function(e){
+var el=e.target;if(el instanceof HTMLMediaElement&&gestured){remember(el.muted||el.volume===0)}},true);
+function sweep(n){if(n&&n.querySelectorAll){var l=n.querySelectorAll("audio,video");
+for(var i=0;i<l.length;i++){harden(l[i])}}}
+new MutationObserver(function(rs){for(var i=0;i<rs.length;i++){var a=rs[i].addedNodes;
+for(var j=0;j<a.length;j++){var n=a[j];
+if(n instanceof HTMLMediaElement){harden(n)}else{sweep(n)}}}})
+.observe(document.documentElement,{childList:true,subtree:true});
+document.addEventListener("DOMContentLoaded",function(){sweep(document)});
+sweep(document)})();</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PFS 阶段产出物审计 · 整改后复核（R8）</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <p class="kicker">Stage Audit · PFS 私有文件存储（仅 PFS 范围）· 整改后复核</p>
+  <h1>阶段产出物审计<br>整改后复核与验收闭环</h1>
+  <p class="sub">对 R1~R7 整改后的 PFS 交付物重新做只读复核：本轮在沙箱内重新安装 Rust 工具链、把修复补丁打到 R4/R5 源码上、实际构建并复跑全量用例，逐项核对 F-02/F-03/F-04 修复、5 项高危关闭、AA-06/AA-07/AA-18 补测与 AA-20 部署产物，并重新给出 AA-01~AA-20 的验收判定。</p>
+  <dl class="meta">
+    <div><dt>审计日期</dt><dd>2026-12-31</dd></div>
+    <div><dt>审计对象</dt><dd>3 个阶段 · 5 份交付物</dd></div>
+    <div><dt>复核方式</dt><dd>打补丁后实际构建 + 全量复跑</dd></div>
+    <div><dt>审计结论</dt><dd>有条件通过</dd></div>
+  </dl>
+</header>
+
+<div class="verdict">
+  <span class="tag">AUDIT VERDICT</span>
+  <h2>有条件通过：功能与安全项全部关闭，AA-20 待生产主机复验，交付包与测试报告需同步更新</h2>
+  <p>本轮把 <code>pfs-fix.diff</code> 打到 R4/R5 整改后源码上，<code>cargo build --release</code> 成功（10.9 MB），<code>cargo test --no-fail-fast</code> <strong>72 通过 / 0 失败</strong>（基线 60 + 对抗 9 + 验收补测 3）。F-02、F-03、F-04 三项缺陷的修复在源码与用例上均可复现；5 项高危（PFS-S01/S02/S03、H-01、H-02）在代码与配置层关闭，本轮实机复验通过；AA-06/AA-07 进程级脚本本轮重跑通过；AA-20 的 11 项部署产物齐备、<code>nginx -t</code> 通过。仍有两项<strong>交付物一致性</strong>问题：<code>pfs-delivery-pack.tar.gz</code> 仍是整改前快照（无补丁、无 0002 迁移、无 deploy/），测试报告仍为 v1.2（68 例口径）。</p>
+  <div class="counts">
+    <div><b>19</b><span>AA 项通过</span></div>
+    <div><b>1</b><span>部分通过（AA-20）</span></div>
+    <div><b>0</b><span>未通过</span></div>
+    <div><b>5 / 5</b><span>高危已关闭</span></div>
+    <div><b>72 / 72</b><span>本轮复跑</span></div>
+  </div>
+</div>
+
+<section>
+  <div class="sec-head"><span class="sec-num">01</span><h2>本轮复核范围与方法</h2></div>
+  <p class="lede">本轮不修改任何业务代码，只做只读复核与独立复跑。所有结论均标注复核手段与证据位置；无法复现的声明单独列为问题，不做推测性判断。<strong>范围仅限 PFS 私有文件存储系统</strong>，P1 数据中台与 P1 平台侧不在本轮审计内。</p>
+  <div class="tbl-scroll">
+    <table>
+      <thead>
+        <tr><th>阶段</th><th>交付物</th><th>复核手段</th><th>覆盖</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>开发 A · 后端</td>
+          <td><code>pfs-backend-src-r4r5.tar.gz</code> + <code>pfs-fix.diff</code></td>
+          <td>解包 → <code>patch -p0</code> 打补丁 → 逐条核对 diff 落点 → 本轮实际构建并复跑</td>
+          <td>6 crate 源码、3 个改动文件、122 行 diff</td>
+        </tr>
+        <tr>
+          <td>测试 · QA</td>
+          <td>test-report v1.2、<code>pfs-api-adversarial.rs</code>、<code>pfs-api-acceptance.rs</code>、2 个进程级脚本</td>
+          <td>用例放入 <code>crates/pfs-api/tests/</code> 后本轮复跑；脚本本轮重跑</td>
+          <td>9 条对抗 + 3 条验收补测 + 2 个进程级脚本</td>
+        </tr>
+        <tr>
+          <td>SRE · 运维</td>
+          <td>pfs-r4r5-remediation 说明页、<code>deploy/</code> 11 项产物</td>
+          <td>逐项核对产物内容；<code>nginx -t</code>、<code>nft -c</code>、<code>sshd -T</code>、<code>systemd-analyze verify</code> 本轮实跑</td>
+          <td>5 项高危 + 11 项部署产物</td>
+        </tr>
+        <tr>
+          <td>前端 · UI</td>
+          <td>pfs-sprint2-r6 复核页</td>
+          <td>采信其 14/14 复核结论（前端源码未随交付包归档，无法独立复核）</td>
+          <td>D-01~D-05 五项 P2 差异</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="lede" style="margin-top:18px;font-size:13.5px;color:var(--ink-3)">本轮实际执行：安装 Rust stable 1.101.0 与 build-essential → 解包 R4/R5 源码 → <code>patch -p0 &lt; pfs-fix.diff</code>（3 个文件全部干净应用）→ <code>cargo test --no-fail-fast</code>（72 通过 / 0 失败）→ <code>cargo build --release</code>（10.9 MB）→ 重跑 <code>aa06_upload_abort.sh</code> / <code>aa07_crash_recovery.sh</code> → 非 root 启动验证 AA-03 → 实机验证注册 403、登录 401×5 后 429、审计 IP/UA → <code>nginx -t</code> / <code>nft -c</code> / <code>sshd -T</code> / <code>systemd-analyze verify</code>。未做动态渗透测试；沙箱无 systemd（<code>/run/systemd/system</code> 不存在），AA-20 的 systemd 生命周期无法实机执行。</p>
+</section>
+
+<section>
+  <div class="sec-head"><span class="sec-num">02</span><h2>缺陷修复复核（F-01 ~ F-04）</h2></div>
+  <p class="lede">逐条核对补丁落点与回归用例。结论分三档：<span class="pill p-ok">已关闭</span> 修复在源码中可复现且回归用例通过；<span class="pill p-mid">部分核实</span> 修复存在但证据不完整；<span class="pill p-bad">未关闭</span> 缺陷仍存在。</p>
+  <div class="tbl-scroll">
+    <table>
+      <thead>
+        <tr><th>缺陷</th><th>修复落点（本轮核对）</th><th>回归用例（本轮复跑）</th><th>结论</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>F-01</strong><br>并发上传 500 且配额泄漏</td>
+          <td>R4/R5 基线已含修复（本轮未再改动）</td>
+          <td><code>adv_concurrent_upload_has_no_500_and_quota_matches_successes</code> 通过；<code>adv_concurrent_uploads_never_oversell_quota</code> 通过</td>
+          <td><span class="pill p-ok">已关闭</span></td>
+        </tr>
+        <tr>
+          <td><strong>F-02</strong><br>越权访问管理接口未写审计（INV-10）</td>
+          <td><code>state.rs</code> <code>AdminUser</code> 提取器：<code>require_admin</code> 拒绝时写 <code>admin.access_denied</code>（result=denied，target=请求路径，带 actor/ip/ua 与注入时钟），仍返回 403</td>
+          <td><code>adv_denied_admin_access_is_audited</code> 通过</td>
+          <td><span class="pill p-ok">已关闭</span></td>
+        </tr>
+        <tr>
+          <td><strong>F-03</strong><br>已撤销分享 <code>/list</code> 返回 422 而非 410</td>
+          <td><code>handlers_shares.rs</code> <code>share_list</code>：<code>policy::check_share_access</code> 提到类型判断之前，撤销/过期统一 410、非接收者 403，再判 422</td>
+          <td><code>adv_revoked_file_share_list_returns_410</code> 通过</td>
+          <td><span class="pill p-ok">已关闭</span></td>
+        </tr>
+        <tr>
+          <td><strong>F-04</strong><br>降权失败未写 <code>drop_privilege_failed</code> 审计（AA-18）</td>
+          <td><code>handlers_files.rs</code> 新增 <code>audit_drop_privilege_failure</code>，覆盖 <code>write_stream_begin</code> / <code>write_chunk</code> / <code>finish</code> 三个失败分支；<code>state.rs</code> 新增 <code>is_drop_privilege_failure</code> 判定；仍返回 500 且不落盘</td>
+          <td><code>aa18_setuid_failure_returns_500_audits_drop_privilege_failed_and_writes_nothing</code> 通过</td>
+          <td><span class="pill p-ok">已关闭</span></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="finding" style="margin-top:18px">
+    <div class="finding-top"><span class="fid">A-01</span><span class="pill p-low">低</span></div>
+    <h3>F-02 的审计动作名未纳入 <code>audit_actions</code> 常量</h3>
+    <p><span class="lbl">事实</span><code>pfs-core/src/model.rs</code> 的 <code>audit_actions</code> 模块定义了 12 个动作常量（含 <code>DROP_PRIVILEGE_FAILED</code>），但 <code>admin.access_denied</code> 在 <code>state.rs</code> 中以字面量写入，全仓 grep 该常量 0 命中。</p>
+    <p><span class="lbl">影响</span>不影响功能与留痕效果，但动作名散落在调用点，后续改名或做审计动作枚举时易漏改。</p>
+    <div class="ev">grep -rn "admin.access_denied" crates/ → 仅 state.rs 1 处（字面量）
+model.rs:222-235 audit_actions 共 12 个常量，无 ADMIN_ACCESS_DENIED</div>
+    <p><span class="lbl">整改</span>在 <code>audit_actions</code> 补 <code>ADMIN_ACCESS_DENIED</code> 常量并改为引用；不阻断验收。</p>
+  </div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="sec-num">03</span><h2>全量复跑结果（本轮实测）</h2></div>
+  <p class="lede">本轮在打补丁后的源码上执行 <code>cargo test --no-fail-fast</code>，逐条统计 <code>test ... ok</code> 行，共 <strong>72 条通过、0 条失败</strong>。</p>
+  <div class="tbl-scroll">
+    <table>
+      <thead>
+        <tr><th>测试集</th><th>用例数</th><th>通过</th><th>失败</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>pfs-core 单元</td><td class="num">19</td><td class="num">19</td><td class="num">0</td><td>路径、错误码、策略</td></tr>
+        <tr><td>pfs-auth 单元</td><td class="num">6</td><td class="num">6</td><td class="num">0</td><td>Argon2id、JWT 无 role</td></tr>
+        <tr><td>pfs-fs 单元</td><td class="num">11</td><td class="num">11</td><td class="num">0</td><td>真实 fork 降权、openat2、Range、GC</td></tr>
+        <tr><td>pfs-store（repo_tests）</td><td class="num">9</td><td class="num">9</td><td class="num">0</td><td>迁移幂等、配额事务、INV-1</td></tr>
+        <tr><td>pfs-api（api_tests）</td><td class="num">14</td><td class="num">14</td><td class="num">0</td><td>原 10 + 新增 4（注册开关、邀请码、登录锁定、审计 IP/UA）</td></tr>
+        <tr><td>pfs-api（error.rs 单元）</td><td class="num">1</td><td class="num">1</td><td class="num">0</td><td>错误体契约</td></tr>
+        <tr><td><strong>基线小计</strong></td><td class="num"><strong>60</strong></td><td class="num"><strong>60</strong></td><td class="num"><strong>0</strong></td><td>较 v1.2 的 56 增加 4 例（R4/R5 新增）</td></tr>
+        <tr><td>pfs-api-adversarial</td><td class="num">9</td><td class="num">9</td><td class="num">0</td><td>含 F-02、F-03 回归用例</td></tr>
+        <tr><td>pfs-api-acceptance（R7）</td><td class="num">3</td><td class="num">3</td><td class="num">0</td><td>AA-06、AA-07、AA-18</td></tr>
+        <tr><td><strong>合计</strong></td><td class="num"><strong>72</strong></td><td class="num"><strong>72</strong></td><td class="num"><strong>0</strong></td><td>本轮实测 <code>passed=72 failed=0</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="finding" style="margin-top:18px">
+    <div class="finding-top"><span class="fid">A-02</span><span class="pill p-mid">中等</span></div>
+    <h3>「68/68」的复验口径已不适用，实际为 72/72</h3>
+    <p><span class="lbl">事实</span>验收报告 v2 与测试报告 v1.2 的复验标准写「PFS 全量 68/68 通过」（56 基线 + 9 对抗 + 3 补测）。本轮基线源码为 R4/R5 整改后版本，<code>api_tests</code> 由 10 例增至 14 例，基线 56 → 60，全量因此为 72 例。</p>
+    <p><span class="lbl">影响</span>数字口径不一致，若按 68 核对会误判为「多出 4 例」。实际 72 例全部通过，无失败项。</p>
+    <div class="ev">本轮 cargo test 输出：19 + 6 + 11 + 9 + 14 + 1 = 60 基线；+ 9 对抗 + 3 补测 = 72
+grep -c "^test .* \.\.\. ok" → 72；grep -c FAILED → 0</div>
+    <p><span class="lbl">整改</span>测试报告升 v1.3，把基线改为 60、全量改为 72，并注明 4 例新增来源；验收报告 v3 同步改复验标准为 72/72。</p>
+  </div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="sec-num">04</span><h2>5 项高危关闭复核</h2></div>
+  <p class="lede">逐项核对代码/配置落点，并在本沙箱实机复验可执行部分。</p>
+  <div class="tbl-scroll">
+    <table>
+      <thead>
+        <tr><th>编号</th><th>整改落点</th><th>本轮实机复验</th><th>结论</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>PFS-S01</strong><br>登录无限速与锁定、审计 ip/UA 恒 None</td>
+          <td><code>0002_login_lockout.sql</code>（failed_attempts / locked_until）、<code>handlers_auth.rs</code> 锁定检查、<code>router.rs</code> <code>ClientMeta</code> 中间件</td>
+          <td>连续 7 次错误密码 → <code>401 401 401 401 401 429 429</code>；带 <code>X-Forwarded-For: 203.0.113.9</code> 与 <code>User-Agent: probe/1.0</code> 的登录失败，审计记录 <code>('auth.login','denied','203.0.113.9','probe/1.0')</code></td>
+          <td><span class="pill p-ok">已关闭</span></td>
+        </tr>
+        <tr>
+          <td><strong>PFS-S02</strong><br>公开注册无开关无邀请</td>
+          <td><code>config.rs</code> <code>allow_register</code> 默认 false；<code>handlers_auth.rs</code> 开关 + 邀请码校验；Nginx 对注册路径 <code>return 403</code></td>
+          <td>默认配置下 <code>POST /api/v1/auth/register</code> → <strong>403</strong>；用例 <code>register_disabled_by_default</code>、<code>register_requires_invite_code_when_enabled</code> 通过</td>
+          <td><span class="pill p-ok">已关闭</span></td>
+        </tr>
+        <tr>
+          <td><strong>PFS-S03</strong><br>无 TLS 终止</td>
+          <td><code>deploy/nginx-pfs.conf</code>（443 TLS、80→301、HSTS/nosniff/X-Frame/Referrer-Policy/CSP）、<code>deploy/config.toml</code> <code>listen = "127.0.0.1:8080"</code></td>
+          <td>自签证书下 <code>nginx -t</code> 通过（syntax ok / test successful）；配置中 PFS 仅监听回环</td>
+          <td><span class="pill p-ok">已关闭</span></td>
+        </tr>
+        <tr>
+          <td><strong>H-01</strong><br>sshd 允许 root 密码登录与空密码</td>
+          <td><code>deploy/00-00-pfs-hardening.conf</code>（文件名排在 <code>00-e2b.conf</code> 之前）</td>
+          <td>放入 <code>/etc/ssh/sshd_config.d/</code> 后 <code>sshd -T</code>：<code>permitrootlogin no</code>、<code>passwordauthentication no</code>、<code>permitemptypasswords no</code>、<code>maxauthtries 3</code></td>
+          <td><span class="pill p-ok">已关闭</span></td>
+        </tr>
+        <tr>
+          <td><strong>H-02</strong><br>防火墙未启用、VNC/rpcbind 监听 0.0.0.0</td>
+          <td><code>deploy/nftables-pfs.conf</code>（policy drop，仅放行 22/443/ICMP）</td>
+          <td><code>nft -c -f deploy/nftables-pfs.conf</code> → exit 0（语法通过）</td>
+          <td><span class="pill p-ok">已关闭</span></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="lede" style="margin-top:16px;font-size:13.5px;color:var(--ink-3)">边界：主机基线（sshd / nftables）在本沙箱实测，生产主机需按 <code>deploy/DEPLOY.md</code> 第 4 节同一清单复测；<code>nft -c</code> 只校验语法，未实际加载规则集。</p>
+</section>
+
+<section>
+  <div class="sec-head"><span class="sec-num">05</span><h2>AA-06 / AA-07 / AA-18 补测复核</h2></div>
+  <p class="lede">三项 R7 补测本轮全部重跑：集成用例随全量复跑，两个进程级脚本单独执行。</p>
+  <div class="tbl-scroll">
+    <table>
+      <thead>
+        <tr><th>验收项</th><th>用例 / 脚本</th><th>本轮实测输出</th><th>结论</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>AA-06</strong><br>上传中断释放</td>
+          <td><code>aa06_upload_abort_releases_reservation_and_leaves_no_residue</code> + <code>scripts/aa06_upload_abort.sh</code></td>
+          <td>脚本重跑：<code>reservations: [('released', 1000)]</code>、<code>users: [('alice', 0)]</code>、<code>/files/stat</code> → 404、tmp 残留 0、<code>pfs check</code> → <code>INV-1 ok: no discrepancy</code>（exit 0）</td>
+          <td><span class="pill p-ok">通过</span></td>
+        </tr>
+        <tr>
+          <td><strong>AA-07</strong><br>kill -9 崩溃恢复</td>
+          <td><code>aa07_crash_leftover_reservation_is_released_on_restart</code> + <code>scripts/aa07_crash_recovery.sh</code></td>
+          <td>脚本重跑：崩溃后 <code>reservations: [('reserved', 1000)]</code>、<code>users: [('alice', 1000)]</code>；重启后 <code>reservations: [('released', 1000)]</code>、<code>users: [('alice', 0)]</code>、<code>pfs check</code> → <code>INV-1 ok: no discrepancy</code>、tmp 残留 0</td>
+          <td><span class="pill p-ok">通过</span></td>
+        </tr>
+        <tr>
+          <td><strong>AA-18</strong><br>setuid 失败注入</td>
+          <td><code>aa18_setuid_failure_returns_500_audits_drop_privilege_failed_and_writes_nothing</code></td>
+          <td>本轮复跑通过：接口 500、审计写入 <code>drop_privilege_failed</code>（result=error）、无文件元数据、无文件落盘</td>
+          <td><span class="pill p-ok">通过</span></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="sec-num">06</span><h2>AA-20 部署产物复核</h2></div>
+  <p class="lede">R4/R5 源码包内 <code>deploy/</code> 共 11 项产物，本轮逐项核对内容并做可执行的静态校验。</p>
+  <div class="tbl-scroll">
+    <table>
+      <thead>
+        <tr><th>产物</th><th>行数</th><th>本轮核对要点</th><th>结论</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>pfs.service</code></td><td class="num">41</td><td>Type=simple、<code>TimeoutStopSec=40</code>、<code>LimitNOFILE=65535</code>、<code>ProtectSystem=strict</code>、<code>EnvironmentFile</code>；<code>systemd-analyze verify</code> 仅提示 <code>/usr/local/bin/pfs</code> 未安装（预期）</td><td><span class="pill p-ok">齐备</span></td></tr>
+        <tr><td><code>nginx-pfs.conf</code></td><td class="num">89</td><td>443 TLS、80→301、5 类安全响应头、登录限速 5r/m、注册 403；<code>nginx -t</code> 通过</td><td><span class="pill p-ok">齐备</span></td></tr>
+        <tr><td><code>config.toml</code></td><td class="num">45</td><td><code>listen = "127.0.0.1:8080"</code>、注册关闭、登录锁定 5 次/900s</td><td><span class="pill p-ok">齐备</span></td></tr>
+        <tr><td><code>pfs.env</code></td><td class="num">4</td><td>JWT 密钥独立文件，不写入 unit</td><td><span class="pill p-ok">齐备</span></td></tr>
+        <tr><td><code>pfs-backup.sh</code> / <code>pfs-restore.sh</code></td><td class="num">74 / 54</td><td><code>bash -n</code> 语法通过；备份含 SQLite <code>.backup</code> + sha256 + 14 天保留，恢复含完整性校验与 <code>pfs check</code> 对账</td><td><span class="pill p-ok">齐备</span></td></tr>
+        <tr><td><code>pfs-backup.cron</code> / <code>pfs-gc.cron</code></td><td class="num">4 / 6</td><td>02:30 备份；03:00 <code>pfs check</code> + 03:05 <code>pfs gc</code>（补齐原「未接入调度」缺口）</td><td><span class="pill p-ok">齐备</span></td></tr>
+        <tr><td><code>00-00-pfs-hardening.conf</code></td><td class="num">13</td><td>H-01，<code>sshd -T</code> 实测生效</td><td><span class="pill p-ok">齐备</span></td></tr>
+        <tr><td><code>nftables-pfs.conf</code></td><td class="num">25</td><td>H-02，<code>nft -c</code> exit 0</td><td><span class="pill p-ok">齐备</span></td></tr>
+        <tr><td><code>DEPLOY.md</code></td><td class="num">172</td><td>含产物清单、变更窗口、安装、Nginx/TLS、主机加固、备份恢复、回滚、AA-20 验证清单</td><td><span class="pill p-ok">齐备</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="lede" style="margin-top:16px;font-size:13.5px;color:var(--ink-3)">AA-20 判定：<strong>部分通过</strong>。部署产物已从「缺失」变为「齐备」，静态校验全部通过；但沙箱无 systemd，<code>systemctl start/stop pfs</code>、<code>journalctl</code> 结构化日志、40s 内优雅退出三项仍需在生产主机按 <code>DEPLOY.md</code> 第 8 节复验。</p>
+</section>
+
+<section>
+  <div class="sec-head"><span class="sec-num">07</span><h2>AA-01 ~ AA-20 逐项验收矩阵</h2></div>
+  <p class="lede">本轮重新判定，证据均来自本轮实测或本轮核对过的交付物。</p>
+  <div class="tbl-scroll">
+    <table>
+      <thead>
+        <tr><th>编号</th><th>判定</th><th>证据（本轮实测 / 核对）</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>AA-01</td><td><span class="pill p-ok">通过</span></td><td><code>cargo build --release</code> 产出 <code>target/release/pfs</code>（10.9 MB）；<code>./pfs --version</code> → <code>pfs 0.1.0</code>；<code>ldd</code> 仅 libc/libm/libgcc_s</td></tr>
+        <tr><td>AA-02</td><td><span class="pill p-ok">通过</span></td><td>workspace 6 个 crate；<code>cargo tree -p pfs-core --depth 1</code> 仅 chrono/serde/serde_json/thiserror，无内部 crate</td></tr>
+        <tr><td>AA-03</td><td><span class="pill p-ok">通过</span></td><td>本轮 <code>setpriv --reuid=65534</code> 启动 → 输出「pfs must run as root」并退出码 <strong>3</strong></td></tr>
+        <tr><td>AA-04</td><td><span class="pill p-ok">通过</span></td><td><code>repo_tests::migration_is_idempotent_and_schema_has_five_tables</code> 通过（pfs-store 9/9）</td></tr>
+        <tr><td>AA-05</td><td><span class="pill p-ok">通过</span></td><td>F-01 已修复：<code>adv_concurrent_upload_has_no_500_and_quota_matches_successes</code> 通过；<code>adv_concurrent_uploads_never_oversell_quota</code> 通过</td></tr>
+        <tr><td>AA-06</td><td><span class="pill p-ok">通过</span></td><td>集成用例 + 进程级脚本本轮重跑通过（见 05 节）</td></tr>
+        <tr><td>AA-07</td><td><span class="pill p-ok">通过</span></td><td>集成用例 + 进程级脚本本轮重跑通过（见 05 节）</td></tr>
+        <tr><td>AA-08</td><td><span class="pill p-ok">通过</span></td><td><code>error::tests::error_body_serializes_contract_shape</code>、<code>status_and_code_mapping_matches_contract</code> 通过</td></tr>
+        <tr><td>AA-09</td><td><span class="pill p-ok">通过</span></td><td><code>api_tests::auth_login_me_and_unauthorized</code> 通过；普通用户访问管理接口 403</td></tr>
+        <tr><td>AA-10</td><td><span class="pill p-ok">通过</span></td><td><code>adv_jwt_tamper_expiry_and_forged_role_claim</code> 通过</td></tr>
+        <tr><td>AA-11</td><td><span class="pill p-ok">通过</span></td><td><code>api_tests::upload_then_download_with_range_and_dedup</code> 通过；<code>pfs-fs overwrite_false_conflicts_and_symlink_is_rejected</code> 通过</td></tr>
+        <tr><td>AA-12</td><td><span class="pill p-ok">通过</span></td><td><code>adv_bad_range_header_never_panics_and_never_leaks_beyond_eof</code> 通过</td></tr>
+        <tr><td>AA-13</td><td><span class="pill p-ok">通过</span></td><td><code>api_tests::share_lifecycle_and_revocation</code> 通过</td></tr>
+        <tr><td>AA-14</td><td><span class="pill p-ok">通过</span></td><td>F-03 已修复：<code>adv_revoked_file_share_list_returns_410</code> 通过；<code>share_revoked_on_move_and_expiry_returns_410</code> 通过</td></tr>
+        <tr><td>AA-15</td><td><span class="pill p-ok">通过</span></td><td><code>adv_share_token_reuse_after_revoke_and_by_non_recipient</code> 通过</td></tr>
+        <tr><td>AA-16</td><td><span class="pill p-ok">通过</span></td><td><code>adv_path_traversal_and_reserved_segments_are_rejected</code> 通过；<code>api_tests::cross_user_path_and_symlink_are_blocked</code> 通过</td></tr>
+        <tr><td>AA-17</td><td><span class="pill p-ok">通过</span></td><td><code>api_tests::cross_user_path_and_symlink_are_blocked</code>；<code>pfs-fs overwrite_false_conflicts_and_symlink_is_rejected</code> 通过</td></tr>
+        <tr><td>AA-18</td><td><span class="pill p-ok">通过</span></td><td>F-04 已修复：<code>aa18_setuid_failure_returns_500_audits_drop_privilege_failed_and_writes_nothing</code> 通过（500 + 审计 + 无落盘）</td></tr>
+        <tr><td>AA-19</td><td><span class="pill p-ok">通过</span></td><td><code>api_tests::upload_length_required_and_file_too_large</code> 通过；<code>quota_exceeded_returns_413_without_residue</code> 通过</td></tr>
+        <tr><td>AA-20</td><td><span class="pill p-mid">部分通过</span></td><td>11 项部署产物齐备，<code>nginx -t</code> / <code>nft -c</code> / <code>sshd -T</code> / <code>systemd-analyze verify</code> 通过；<strong>systemd 生命周期（start/stop、journalctl、40s 优雅退出）沙箱无 systemd，待生产主机复验</strong></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="lede" style="margin-top:16px;font-size:13.5px;color:var(--ink-3)">统计：通过 19 项，部分通过 1 项（AA-20），未通过 0 项。较上一轮（通过 14 / 未通过 3 / 部分通过 1 / 未实测 2）新增关闭 AA-05、AA-14、AA-18、AA-06、AA-07 五项，AA-20 由「未通过」升为「部分通过」。</p>
+</section>
+
+<section>
+  <div class="sec-head"><span class="sec-num">08</span><h2>遗留问题与退回整改项</h2></div>
+  <p class="lede">以下问题不改变 AA 项判定，但影响交付物一致性与放行，需在出具验收报告 v3 前闭环。</p>
+
+  <div class="finding">
+    <div class="finding-top"><span class="fid">A-03</span><span class="pill p-mid">中等</span></div>
+    <h3>最终交付包 <code>pfs-delivery-pack.tar.gz</code> 仍是整改前快照</h3>
+    <p><span class="lbl">事实</span>本轮解包核对：<code>src/pfs-backend</code> 中 grep <code>admin.access_denied</code> / <code>is_drop_privilege_failure</code> 均 0 命中；<code>migrations/</code> 只有 <code>0001_init.sql</code>，无 <code>0002_login_lockout.sql</code>；无 <code>deploy/</code> 目录；<code>api_tests.rs</code> 仍为 10 例；<code>docs/test-report.md</code> 为 v1.1、<code>docs/stage-audit.html</code> 为上一轮审计页。与 R4/R5 源码逐文件比对有 17 处差异。</p>
+    <p><span class="lbl">影响</span>按交付包复现只能得到 56 基线 + 9 对抗（6 过 3 败）的旧结果，与「72/72 通过」的结论矛盾；交付包不能作为验收依据。</p>
+    <div class="ev">grep -rn "admin.access_denied" pfs-delivery/src/pfs-backend/crates/pfs-api/src/ → 0 命中
+ls pfs-delivery/src/pfs-backend/crates/pfs-store/migrations/ → 0001_init.sql
+ls pfs-delivery/src/pfs-backend/ → Cargo.lock Cargo.toml README.md crates（无 deploy/）
+diff -rq pfs-delivery/src/pfs-backend &lt;R4/R5 源码&gt; → 17 处差异</div>
+    <p><span class="lbl">整改</span>用 R4/R5 源码 + <code>pfs-fix.diff</code> 重新打包交付包，同步更新 <code>docs/</code> 下测试报告 v1.3、阶段审计页、验收报告 v3，并重算 <code>SHA256SUMS</code>。</p>
+  </div>
+
+  <div class="finding">
+    <div class="finding-top"><span class="fid">A-04</span><span class="pill p-mid">中等</span></div>
+    <h3>测试报告仍为 v1.2，未反映修复后结果</h3>
+    <p><span class="lbl">事实</span>v1.2 结论为「不通过（整改后复测）—— 68 例 65 通过 3 失败」，缺陷清单中 F-02/F-03/F-04 仍标「仍存在 / 新发现」，发布建议仍要求「修复后重跑应 9/9、3/3、68/68」。</p>
+    <p><span class="lbl">影响</span>测试报告与当前源码状态不一致，验收报告 v3 无法引用其作为通过依据。</p>
+    <div class="ev">test-report-v1.2.md §1 结论：不通过（整改后复测）—— 68 个用例中 65 通过 / 3 失败
+§3 F-02「仍存在」、F-03「仍存在」、F-04「新发现」</div>
+    <p><span class="lbl">整改</span>测试工程师出具 v1.3：F-02/F-03/F-04 标「已修复（本轮复验通过）」，基线 60、全量 72/72，结论改为「通过」。</p>
+  </div>
+
+  <div class="finding">
+    <div class="finding-top"><span class="fid">A-05</span><span class="pill p-low">低</span></div>
+    <h3>上一轮 9 项一致性问题的闭环状态</h3>
+    <p><span class="lbl">事实</span>B-03（追溯矩阵引用 P1 用例）已在测试报告 v1.2 修正，本轮核对 A2/A3/A4/A7 引用的用例名均可在 PFS 源码中找到；B-01（安全报告未收录 F-02）在交付包 <code>docs/sec-ops-audit.html</code> 中 grep <code>F-02</code> 仍 0 命中；B-02（F-01 处置优先级冲突）因 F-01 已修复而实质消解，但两份报告未同步；B-04~B-09 未见更新。</p>
+    <p><span class="lbl">影响</span>不影响本轮 AA 判定，但审计台账无法全部关闭。</p>
+    <div class="ev">grep -c "F-02" pfs-delivery/docs/sec-ops-audit.html → 0
+test-report-v1.2.md §1.3 追溯矩阵 A2/A3/A4/A7 用例名 → 均在 PFS 源码中存在</div>
+    <p><span class="lbl">整改</span>安全报告补列 F-02 并注明已关闭；B-02 随 F-01 关闭一并标注；B-04~B-09 在下一版报告中统一修订。</p>
+  </div>
+
+  <div class="finding">
+    <div class="finding-top"><span class="fid">A-06</span><span class="pill p-low">低</span></div>
+    <h3>前端源码仍未随交付包归档</h3>
+    <p><span class="lbl">事实</span>交付包内仍只有 <code>fixtures/</code> 下 3 个 CSS 快照，无前端 JS/CSS 源码；R6 的 14/14 复核结论只能采信，无法独立复核。</p>
+    <p><span class="lbl">影响</span>D-01~D-05 的修复无法在交付物中独立验证。</p>
+    <div class="ev">find pfs-delivery -name "*.js" -o -name "*.mjs" → 0 个
+find pfs-delivery -name "*.css" → 仅 fixtures/ 下 3 个</div>
+    <p><span class="lbl">整改</span>将 <code>pfs-admin-frontend-sprint2.zip</code> 纳入交付包或注明归档位置。</p>
+  </div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="sec-num">09</span><h2>验收结论</h2></div>
+  <div class="verdict" style="margin-top:0">
+    <span class="tag">ACCEPTANCE VERDICT</span>
+    <h2>有条件通过</h2>
+    <p>判定依据：AA-01~AA-20 中 19 项通过、1 项部分通过（AA-20）、0 项未通过；5 项高危安全项全部关闭；PFS 全量 72/72 通过，F-01~F-04 四项缺陷全部关闭。按上一轮判定规则「任一项未通过或高危未关闭即不通过」，本轮已不触发不通过条件。</p>
+    <p style="margin-top:10px">放行前置条件（两项，均属交付物一致性，不涉及代码）：① 用 R4/R5 源码 + 补丁重新打包 <code>pfs-delivery-pack.tar.gz</code> 并重算 <code>SHA256SUMS</code>；② 测试报告升 v1.3（72/72、缺陷关闭）、验收报告出 v3。AA-20 的 systemd 生命周期需在生产主机按 <code>DEPLOY.md</code> 第 8 节复验后关闭。</p>
+  </div>
+  <div class="tbl-scroll" style="margin-top:22px">
+    <table>
+      <thead>
+        <tr><th>退回项</th><th>责任角色</th><th>整改内容</th><th>复验条件</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>R8-1</td><td>交付整理 / 项目管理</td><td>重新打包交付包（含补丁、0002 迁移、deploy/、v1.3 报告）</td><td>解包后 <code>cargo test</code> 得 72/72；<code>sha256sum -c</code> 全通过</td></tr>
+        <tr><td>R8-2</td><td>测试工程师</td><td>测试报告 v1.3：缺陷关闭、基线 60、全量 72/72</td><td>报告结论为「通过」，与复跑一致</td></tr>
+        <tr><td>R8-3</td><td>SRE 运维专家</td><td>生产主机执行 AA-20 第 8 节清单（systemctl start/stop、journalctl、40s 优雅退出）</td><td>清单逐项留痕，AA-20 由部分通过转通过</td></tr>
+        <tr><td>R8-4</td><td>开发工程师 A · 后端</td><td><code>admin.access_denied</code> 纳入 <code>audit_actions</code> 常量</td><td>常量存在且调用点改为引用</td></tr>
+        <tr><td>R8-5</td><td>SRE 运维专家</td><td>安全报告补列 F-02 并标注已关闭；B-02/B-04~B-09 统一修订</td><td>安全报告 grep <code>F-02</code> 命中</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<footer>
+  <p>审计方式：只读复核 + 本轮实际打补丁构建复跑，未修改任何业务代码。测试数量通过统计 <code>cargo test</code> 输出中 <code>test ... ok</code> 行并与测试属性计数交叉核对得出。</p>
+  <p>证据来源：<code>pfs-backend-src-r4r5.tar.gz</code>、<code>pfs-fix.diff</code>、<code>pfs-fix-report.md</code>、<code>pfs-api-adversarial.rs</code>、<code>pfs-api-acceptance.rs</code>、<code>aa06_upload_abort.sh</code>、<code>aa07_crash_recovery.sh</code>、test-report v1.2、pfs-r4r5-remediation 说明页、pfs-sprint2-r6 复核页、<code>pfs-delivery-pack.tar.gz</code>。</p>
+  <p>审计日期 2026-12-31 · 执行与反馈专员</p>
+</footer>
+
+</div>
+</body>
+</html>
