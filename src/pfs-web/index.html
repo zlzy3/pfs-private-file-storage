@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0A3F34">
+  <title>PFS · 私有文件存储</title>
+  <link rel="stylesheet" href="/tokens.css?v=14">
+  <link rel="stylesheet" href="/components.css?v=14">
+  <link rel="stylesheet" href="/app.css?v=14">
+</head>
+<body>
+  <section id="login-view" class="login-wrap">
+    <div class="login-art">
+      <div class="grid-lines" aria-hidden="true"></div>
+      <div class="stamp">PFS / ADMIN CONSOLE</div>
+      <div class="q">文件不出自己的边界，权限、配额与审计层层防泄露。<small>私有文件存储系统 · 数据自主可控，访问全程留痕</small></div>
+      <div class="stamp">PFS-UI-001 · v1.0.1</div>
+    </div>
+    <form id="login-form" class="login-form" novalidate>
+      <h1>登录文件管理系统</h1>
+      <div class="field">
+        <label for="login-user">用户名</label>
+        <input id="login-user" class="input" name="username" autocomplete="username" placeholder="请输入用户名" required>
+        <p id="login-user-err" class="err-msg" hidden></p>
+      </div>
+      <div class="field">
+        <label for="login-pass">密码</label>
+        <div class="row pw-row">
+          <input id="login-pass" class="input" name="password" type="password" autocomplete="current-password" placeholder="请输入密码" required>
+          <button type="button" class="btn btn-secondary btn-sm" id="toggle-pass" aria-label="显示密码">显示密码</button>
+        </div>
+        <p id="login-pass-err" class="err-msg" hidden></p>
+      </div>
+      <div id="login-error" class="alert alert-danger" role="alert" hidden></div>
+      <button class="btn btn-primary btn-lg btn-block" type="submit" id="login-submit">登录</button>
+      <p class="foot-note">同一 IP 1 分钟内登录失败 5 次，将被临时限制 · 登录行为写入审计日志</p>
+    </form>
+  </section>
+
+  <div id="app-view" class="app" hidden>
+    <aside class="side" id="side">
+      <div class="logo"><span class="mark">PFS</span><span>私有文件存储</span></div>
+      <nav aria-label="主导航" id="side-nav">
+        <a href="#files" data-tab="files" class="on">我的文件</a>
+        <a href="#shares" data-tab="shares">分享管理</a>
+        <a href="#users" data-tab="users" id="nav-users" hidden>用户管理</a>
+        <a href="#audit" data-tab="audit" id="nav-audit" hidden>审计日志</a>
+        <a href="#status" data-tab="status" id="nav-status" hidden>系统状态</a>
+      </nav>
+      <div class="foot">
+        <b id="side-user"></b>
+        <span id="side-role"></span>
+        <button type="button" id="logout-btn">退出登录</button>
+      </div>
+    </aside>
+    <div class="main">
+      <header class="main-head">
+        <button type="button" class="btn btn-secondary btn-sm menu-btn" id="menu-btn" aria-label="打开导航">☰</button>
+        <div>
+          <h1 id="page-title">用户管理</h1>
+          <div class="sub" id="page-sub"></div>
+        </div>
+        <div class="actions" id="page-actions"></div>
+      </header>
+      <main class="main-body" id="content"></main>
+    </div>
+  </div>
+
+  <div id="overlay-root"></div>
+  <div id="toast-host" class="toast-host" aria-live="polite"></div>
+  <script src="/app.js?v=14"></script>
+</body>
+</html>
