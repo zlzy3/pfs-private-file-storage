@@ -105,6 +105,8 @@ pub async fn create_user(
         .await
         .map_err(|e| ApiError::new(PfsError::Internal(format!("hash task: {e}")), rid(&headers)))?
         .map_err(|e| ApiError::new(e, rid(&headers)))?;
+    let _quota_guard = QUOTA_GUARD.lock().await;
+    check_pool_quota(&st, quota).await.map_err(|e| ApiError::new(e, rid(&headers)))?;
     let uid = next_uid(&st).await.map_err(|e| ApiError::new(e, rid(&headers)))?;
     let user = st
         .repo
@@ -207,6 +209,10 @@ pub async fn patch_user(
             ));
         }
     }
+
+    let delta = req.quota_bytes.map(|q| q - cur.quota_bytes).unwrap_or(0);
+    let _quota_guard = QUOTA_GUARD.lock().await;
+    check_pool_quota(&st, delta).await.map_err(|e| ApiError::new(e, rid(&headers)))?;
 
     let mut patch = UserPatch {
         role: req.role.as_deref().and_then(role_from_str),
@@ -463,20 +469,51 @@ pub async fn stats(
         .await
         .map_err(|e| ApiError::new(e, rid(&headers)))?;
     let disk_free = disk_free_bytes(&st.cfg.storage.data_dir).unwrap_or(0);
+    let pool = disk_total_bytes(&st.cfg.storage.data_dir).unwrap_or(0);
+    let allocatable = pool as i64 - s.allocated_quota_bytes;
     Ok(Json(StatsResp {
         users: s.users,
         files: s.files,
         total_bytes: s.total_bytes,
         disk_free_bytes: disk_free,
+        pool_bytes: pool,
+        allocated_quota_bytes: s.allocated_quota_bytes,
+        allocatable_bytes: allocatable,
     }))
 }
 
-fn disk_free_bytes(path: &str) -> Option<u64> {
+fn statvfs_of(path: &str) -> Option<libc::statvfs> {
     let c = std::ffi::CString::new(path).ok()?;
     let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
-    let r = unsafe { libc::statvfs(c.as_ptr(), &mut st) };
-    if r != 0 {
+    if unsafe { libc::statvfs(c.as_ptr(), &mut st) } != 0 {
         return None;
     }
+    Some(st)
+}
+
+fn disk_free_bytes(path: &str) -> Option<u64> {
+    let st = statvfs_of(path)?;
     Some(st.f_bavail as u64 * st.f_frsize as u64)
+}
+
+fn disk_total_bytes(path: &str) -> Option<u64> {
+    let st = statvfs_of(path)?;
+    Some(st.f_blocks as u64 * st.f_frsize as u64)
+}
+
+/// 配额分配串行化，避免并发请求各自通过校验后总和超出存储池。
+static QUOTA_GUARD: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// 校验变更后「已分配配额总和 <= 存储池容量」，Δ 为本次增量（可为负）。
+async fn check_pool_quota(st: &AppState, delta: i64) -> Result<(), PfsError> {
+    let pool = disk_total_bytes(&st.cfg.storage.data_dir).unwrap_or(0) as i64;
+    let allocated = st.repo.stats().await?.allocated_quota_bytes;
+    let next = allocated.saturating_add(delta);
+    if next > pool {
+        return Err(PfsError::BadRequest(format!(
+            "quota exceeds storage pool: {} bytes allocatable",
+            (pool - allocated).max(0)
+        )));
+    }
+    Ok(())
 }

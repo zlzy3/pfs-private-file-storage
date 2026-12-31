@@ -155,6 +155,9 @@ pub struct StatsResp {
     pub files: i64,
     pub total_bytes: i64,
     pub disk_free_bytes: u64,
+    pub pool_bytes: u64,
+    pub allocated_quota_bytes: i64,
+    pub allocatable_bytes: i64,
 }
 
 #[derive(Debug, Serialize)]

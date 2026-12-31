@@ -620,10 +620,15 @@ impl Repository for SqliteRepo {
         .fetch_one(&self.pool)
         .await
         .map_err(map_db_err)?;
+        let q = sqlx::query("SELECT COALESCE(SUM(quota_bytes),0) AS q FROM users")
+            .fetch_one(&self.pool)
+            .await
+            .map_err(map_db_err)?;
         Ok(Stats {
             users: u.try_get("c").map_err(map_db_err)?,
             files: f.try_get("c").map_err(map_db_err)?,
             total_bytes: f.try_get("s").map_err(map_db_err)?,
+            allocated_quota_bytes: q.try_get("q").map_err(map_db_err)?,
         })
     }
 

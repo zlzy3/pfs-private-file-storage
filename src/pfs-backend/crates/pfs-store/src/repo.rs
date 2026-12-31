@@ -78,6 +78,7 @@ pub struct Stats {
     pub users: i64,
     pub files: i64,
     pub total_bytes: i64,
+    pub allocated_quota_bytes: i64,
 }
 
 #[async_trait]
