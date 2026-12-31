@@ -1,0 +1,24 @@
+name: upload-release-asset
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download delivery pack
+        run: |
+          curl -fsSL -o pfs-delivery-pack.tar.gz "https://static.teamily.ai/sites/28b19f7f-2aea-4d7a-bd61-38824c356711/documents/pfs-delivery-v3/pfs-delivery-pack.tar.gz"
+          ls -l pfs-delivery-pack.tar.gz
+          sha256sum pfs-delivery-pack.tar.gz
+          tar -tzf pfs-delivery-pack.tar.gz | wc -l
+      - name: Upload asset to release v3.0
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload v3.0 pfs-delivery-pack.tar.gz --repo "${{ github.repository }}" --clobber
+          gh release view v3.0 --repo "${{ github.repository }}" --json assets
