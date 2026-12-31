@@ -1,11 +1,12 @@
 //! 用户管理接口（7.5，全部要求 role=admin）。
 
 use crate::dto::*;
-use crate::error::ApiError;
+use crate::error::{ApiError, PfsJson};
 use crate::handlers_auth::{ensure_user_root, next_uid};
 use crate::state::{request_id_of, AdminUser, AppState, ClientMeta};
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
+use axum::response::{IntoResponse, Response};
 use axum::Json;
 use pfs_auth::{check_password_strength, hash_password};
 use pfs_core::{AuditEvent, AuditResult, PfsError, Role, UserStatus};
@@ -64,7 +65,7 @@ pub async fn create_user(
     headers: HeaderMap,
     meta: ClientMeta,
     admin: AdminUser,
-    Json(req): Json<CreateUserReq>,
+    PfsJson(req): PfsJson<CreateUserReq>,
 ) -> Result<(StatusCode, Json<AdminUserItem>), ApiError> {
     let now = st.now();
     let username = req.username.trim().to_string();
@@ -162,7 +163,7 @@ pub async fn patch_user(
     meta: ClientMeta,
     admin: AdminUser,
     Path(id): Path<i64>,
-    Json(req): Json<PatchUserReq>,
+    PfsJson(req): PfsJson<PatchUserReq>,
 ) -> Result<Json<AdminUserItem>, ApiError> {
     let now = st.now();
     let cur = st
@@ -275,7 +276,7 @@ pub async fn admin_reset_password(
     meta: ClientMeta,
     admin: AdminUser,
     Path(id): Path<i64>,
-    Json(req): Json<AdminPasswordReq>,
+    PfsJson(req): PfsJson<AdminPasswordReq>,
 ) -> Result<StatusCode, ApiError> {
     let now = st.now();
     let user = st
@@ -331,8 +332,8 @@ pub struct DeleteUserQuery {
 }
 
 /// DELETE /api/v1/admin/users/{id}?purge=false
-/// 默认：status=disabled + token_version+1 + 撤销全部分享，文件保留。
-/// purge=true：物理删除根目录与元数据（异步任务，返回 202 + task_id）。
+/// 默认：status=disabled + token_version+1 + 撤销全部分享，文件与配额保留（审计 user.delete）。
+/// purge=true：同步物理删除根目录与用户元数据，释放配额并允许用户名复用（审计 user.purge）。
 pub async fn delete_user(
     State(st): State<Arc<AppState>>,
     headers: HeaderMap,
@@ -340,7 +341,7 @@ pub async fn delete_user(
     admin: AdminUser,
     Path(id): Path<i64>,
     Query(q): Query<DeleteUserQuery>,
-) -> Result<(StatusCode, Json<serde_json::Value>), ApiError> {
+) -> Result<Response, ApiError> {
     let now = st.now();
     let user = st
         .repo
@@ -361,6 +362,50 @@ pub async fn delete_user(
             ));
         }
     }
+
+    if q.purge {
+        // 与配额分配共用串行锁，避免并发创建/调整配额绕过上限。
+        let _quota_guard = QUOTA_GUARD.lock().await;
+        let root = st.cfg.user_root(user.uid);
+        let rm = tokio::task::spawn_blocking(move || std::fs::remove_dir_all(&root))
+            .await
+            .map_err(|e| ApiError::new(PfsError::Internal(format!("purge task: {e}")), rid(&headers)));
+        match rm {
+            Ok(Ok(())) => {}
+            Ok(Err(e)) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Ok(Err(e)) => {
+                return Err(ApiError::new(
+                    PfsError::Internal(format!("remove user root: {e}")),
+                    rid(&headers),
+                ));
+            }
+            Err(_) => return Err(ApiError::new(PfsError::Internal("purge task failed".into()), rid(&headers))),
+        }
+        st.repo
+            .delete_user_purge(id)
+            .await
+            .map_err(|e| ApiError::new(e, rid(&headers)))?;
+        let _ = st
+            .repo
+            .append_audit(&AuditEvent {
+                id: 0,
+                actor_id: Some(admin.0.id),
+                action: pfs_core::audit_actions::USER_PURGE.into(),
+                target: Some(user.username.clone()),
+                result: AuditResult::Ok,
+                ip: meta.ip.clone(),
+                user_agent: meta.user_agent.clone(),
+                detail: Some(format!("uid={}", user.uid)),
+                created_at: now,
+            })
+            .await;
+        return Ok((
+            StatusCode::ACCEPTED,
+            Json(serde_json::json!({ "purged": true, "id": id })),
+        )
+            .into_response());
+    }
+
     st.repo
         .update_user(
             id,
@@ -382,35 +427,17 @@ pub async fn delete_user(
         .append_audit(&AuditEvent {
             id: 0,
             actor_id: Some(admin.0.id),
-            action: pfs_core::audit_actions::USER_DISABLE.into(),
+            action: pfs_core::audit_actions::USER_DELETE.into(),
             target: Some(user.username.clone()),
             result: AuditResult::Ok,
             ip: meta.ip.clone(),
             user_agent: meta.user_agent.clone(),
-            detail: None,
+            detail: Some("soft delete: status=disabled".into()),
             created_at: now,
         })
         .await;
-
-    if q.purge {
-        // 物理删除：异步任务（v1 以 task_id 返回，由后台执行）
-        let task_id = uuid::Uuid::now_v7().to_string();
-        let st2 = st.clone();
-        let uid = user.uid;
-        let root = st.cfg.user_root(uid);
-        tokio::spawn(async move {
-            let _ = tokio::task::spawn_blocking(move || {
-                let _ = std::fs::remove_dir_all(&root);
-            })
-            .await;
-            let _ = st2.repo.soft_delete_subtree(id, &pfs_core::NormalizedPath::root(), now).await;
-        });
-        return Ok((
-            StatusCode::ACCEPTED,
-            Json(serde_json::json!({ "task_id": task_id })),
-        ));
-    }
-    Ok((StatusCode::NO_CONTENT, Json(serde_json::json!({}))))
+    // 标准 204：不携带响应体，也不得带 Content-Length（RFC 7230 §3.3.2）。
+    Ok(StatusCode::NO_CONTENT.into_response())
 }
 
 #[derive(Debug, Deserialize)]

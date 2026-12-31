@@ -183,7 +183,7 @@ mod tests {
         let issuer = JwtIssuer::new(vec![7u8; 32], 3600).unwrap();
         let (token, exp) = issuer.issue(42, 3, now).unwrap();
         assert_eq!(exp, now + chrono::Duration::seconds(3600));
-        let claims = issuer.verify(&token).unwrap();
+        let claims = issuer.verify_at(&token, now).unwrap();
         assert_eq!(claims.sub, 42);
         assert_eq!(claims.tv, 3);
         assert_eq!(claims.iat, now.timestamp());

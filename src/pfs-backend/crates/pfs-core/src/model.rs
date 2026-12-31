@@ -226,6 +226,8 @@ pub mod audit_actions {
     pub const QUOTA_UPDATE: &str = "quota.update";
     pub const ROLE_UPDATE: &str = "role.update";
     pub const USER_DISABLE: &str = "user.disable";
+    pub const USER_DELETE: &str = "user.delete";
+    pub const USER_PURGE: &str = "user.purge";
     pub const SHARE_CREATE: &str = "share.create";
     pub const SHARE_REVOKE: &str = "share.revoke";
     pub const FILE_UPLOAD: &str = "file.upload";

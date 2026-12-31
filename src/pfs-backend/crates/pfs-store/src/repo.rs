@@ -89,6 +89,8 @@ pub trait Repository: Send + Sync {
     async fn get_user_by_username(&self, username: &str) -> Result<Option<User>, PfsError>;
     async fn list_users(&self, q: UserQuery) -> Result<(Vec<User>, Option<i64>), PfsError>;
     async fn update_user(&self, id: i64, patch: UserPatch) -> Result<User, PfsError>;
+    /// 物理删除用户及其关联记录（级联释放配额、文件、分享与预占）。
+    async fn delete_user_purge(&self, id: i64) -> Result<(), PfsError>;
     async fn count_admins(&self) -> Result<i64, PfsError>;
     async fn max_uid(&self) -> Result<Option<u32>, PfsError>;
 
@@ -136,22 +138,27 @@ pub trait Repository: Send + Sync {
 
     // ---------- quota（6.4 事务） ----------
     /// 预占：BEGIN IMMEDIATE; INSERT reservation; UPDATE users SET used_bytes += n WHERE used+n <= quota。
+    /// credit_bytes 为覆盖上传时原文件占用的字节，仅用于放宽校验；
+    /// 实际扣减旧字节在 commit_upload 中完成，以保证 INV-1 恒等。
     /// 配额不足返回 413，且不产生任何变更。
     async fn reserve_quota(
         &self,
         upload_id: &str,
         user_id: i64,
         bytes: i64,
+        credit_bytes: i64,
         now: DateTime<Utc>,
         expires_at: DateTime<Utc>,
     ) -> Result<(), PfsError>;
     /// 提交：写 files 元数据 + reservation → committed；overwrite 时按差额调整 used_bytes。
+    /// credit_bytes 为预占阶段已冲减的旧文件字节，避免提交时重复扣减。
     async fn commit_upload(
         &self,
         upload_id: &str,
         user_id: i64,
         path: &NormalizedPath,
         size_bytes: i64,
+        credit_bytes: i64,
         mime: Option<&str>,
         sha256: Option<&str>,
         now: DateTime<Utc>,

@@ -10,7 +10,7 @@ max_body_bytes = 2147483648   # 2 GiB
 [auth]
 # 生产环境请用环境变量 PFS_JWT_SECRET 覆盖（见 /etc/pfs/pfs.env），此处留空
 jwt_secret = ""
-jwt_ttl_secs = 43200
+jwt_ttl_secs = 1800
 password_min_len = 10
 # PFS-S02：关闭公开自助注册，由管理员在 /admin/users 创建账号
 allow_register = false

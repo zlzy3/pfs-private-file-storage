@@ -297,7 +297,7 @@ async fn serve(cfg: &Config) -> Result<(), i32> {
         .map_err(|e| { eprintln!("bind: {e}"); 1 })?;
     tracing::info!(listen = %addr, "pfs listening");
     // 优雅退出（AA-20）：收到 SIGTERM/SIGINT 后停止接收新连接，等待在途请求结束。
-    axum::serve(listener, app)
+    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
         .with_graceful_shutdown(shutdown_signal())
         .await
         .map_err(|e| { eprintln!("serve: {e}"); 1 })?;

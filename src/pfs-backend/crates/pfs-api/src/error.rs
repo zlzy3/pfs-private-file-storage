@@ -1,9 +1,44 @@
 //! 错误映射：PfsError → (StatusCode, Json<ErrorBody>)（7.2 / 7.3）。
 
+use axum::extract::rejection::JsonRejection;
+use axum::extract::{FromRequest, Request};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use pfs_core::{ErrorBody, PfsError};
+
+/// 统一 JSON 提取器：把 axum/serde 的 422 原始报错转换为项目标准错误结构，
+/// 避免向客户端泄露后端语言、结构体字段名与反序列化细节（PFS-05）。
+pub struct PfsJson<T>(pub T);
+
+#[axum::async_trait]
+impl<T, S> FromRequest<S> for PfsJson<T>
+where
+    T: serde::de::DeserializeOwned,
+    S: Send + Sync,
+{
+    type Rejection = ApiError;
+
+    async fn from_request(req: Request, state: &S) -> Result<Self, Self::Rejection> {
+        let rid = req
+            .headers()
+            .get("x-request-id")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .to_string();
+        match Json::<T>::from_request(req, state).await {
+            Ok(Json(v)) => Ok(PfsJson(v)),
+            Err(JsonRejection::BytesRejection(_)) => Err(ApiError::new(
+                PfsError::PayloadTooLarge("request body too large".into()),
+                rid,
+            )),
+            Err(_) => Err(ApiError::new(
+                PfsError::BadRequest("invalid request body".into()),
+                rid,
+            )),
+        }
+    }
+}
 
 /// 请求 ID 以扩展形式挂在响应头；中间件会改写为真实 X-Request-ID。
 #[derive(Debug, Clone)]

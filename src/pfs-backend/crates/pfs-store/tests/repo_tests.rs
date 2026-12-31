@@ -65,19 +65,19 @@ async fn quota_reserve_commit_release_and_inv1() {
     let uid = seed_user(&repo, "alice", 20001, 100).await;
 
     // 预占 60 成功
-    repo.reserve_quota("u1", uid, 60, ts(0), ts(3600)).await.unwrap();
+    repo.reserve_quota("u1", uid, 60, 0, ts(0), ts(3600)).await.unwrap();
     let u = repo.get_user(uid).await.unwrap().unwrap();
     assert_eq!(u.used_bytes, 60);
 
     // 预占 50 → 超配额 413
-    let err = repo.reserve_quota("u2", uid, 50, ts(0), ts(3600)).await.unwrap_err();
+    let err = repo.reserve_quota("u2", uid, 50, 0, ts(0), ts(3600)).await.unwrap_err();
     assert_eq!(err.status(), 413);
     assert_eq!(repo.get_user(uid).await.unwrap().unwrap().used_bytes, 60);
 
     // 提交：写文件
     let path = NormalizedPath::from_str_unchecked("/a.bin");
     let f = repo
-        .commit_upload("u1", uid, &path, 60, None, Some("deadbeef"), ts(1))
+        .commit_upload("u1", uid, &path, 60, 0, None, Some("deadbeef"), ts(1))
         .await
         .unwrap();
     assert_eq!(f.size_bytes, 60);
@@ -90,14 +90,14 @@ async fn quota_reserve_commit_release_and_inv1() {
 
     // 覆盖写 80：预占 80 一次性校验不通过（60+80>100），先释放旧的再预占是业务层做法；
     // 这里验证 commit_upload 的差额调整：预占 20 后覆盖为 20 字节 → used 应为 20
-    repo.reserve_quota("u3", uid, 20, ts(2), ts(3600)).await.unwrap();
+    repo.reserve_quota("u3", uid, 20, 0, ts(2), ts(3600)).await.unwrap();
     assert_eq!(repo.get_user(uid).await.unwrap().unwrap().used_bytes, 80);
-    repo.commit_upload("u3", uid, &path, 20, None, None, ts(3)).await.unwrap();
+    repo.commit_upload("u3", uid, &path, 20, 0, None, None, ts(3)).await.unwrap();
     assert_eq!(repo.get_user(uid).await.unwrap().unwrap().used_bytes, 20);
     assert!(repo.reconcile_inv1().await.unwrap().is_empty());
 
     // 释放
-    repo.reserve_quota("u4", uid, 30, ts(4), ts(3600)).await.unwrap();
+    repo.reserve_quota("u4", uid, 30, 0, ts(4), ts(3600)).await.unwrap();
     assert_eq!(repo.get_user(uid).await.unwrap().unwrap().used_bytes, 50);
     repo.release_quota("u4", uid, 30).await.unwrap();
     assert_eq!(repo.get_user(uid).await.unwrap().unwrap().used_bytes, 20);
@@ -118,7 +118,7 @@ async fn concurrent_reservations_do_not_oversell() {
     for i in 0..20 {
         let r = repo.clone();
         handles.push(tokio::spawn(async move {
-            r.reserve_quota(&format!("c{i}"), uid, 10, ts(0), ts(3600))
+            r.reserve_quota(&format!("c{i}"), uid, 10, 0, ts(0), ts(3600))
                 .await
                 .is_ok()
         }));
@@ -140,8 +140,8 @@ async fn concurrent_reservations_do_not_oversell() {
 async fn expired_reservations_are_released_on_recovery() {
     let (repo, _d) = new_repo().await;
     let uid = seed_user(&repo, "alice", 20001, 100).await;
-    repo.reserve_quota("old", uid, 30, ts(0), ts(10)).await.unwrap();
-    repo.reserve_quota("fresh", uid, 20, ts(0), ts(7200)).await.unwrap();
+    repo.reserve_quota("old", uid, 30, 0, ts(0), ts(10)).await.unwrap();
+    repo.reserve_quota("fresh", uid, 20, 0, ts(0), ts(7200)).await.unwrap();
     assert_eq!(repo.get_user(uid).await.unwrap().unwrap().used_bytes, 50);
 
     let n = repo.release_expired_reservations(ts(100)).await.unwrap();
@@ -454,4 +454,25 @@ async fn user_patch_and_admin_count_and_audit_pagination() {
         .unwrap();
     assert_eq!(p2.len(), 2);
     assert!(next2.is_none());
+}
+
+#[tokio::test]
+async fn overwrite_credit_allows_full_replacement() {
+    let (repo, _d) = new_repo().await;
+    let uid = seed_user(&repo, "bob", 20002, 100).await;
+    let path = NormalizedPath::from_str_unchecked("/a.bin");
+    repo.reserve_quota("o1", uid, 60, 0, ts(0), ts(3600)).await.unwrap();
+    repo.commit_upload("o1", uid, &path, 60, 0, None, None, ts(1)).await.unwrap();
+    assert_eq!(repo.get_user(uid).await.unwrap().unwrap().used_bytes, 60);
+    // 覆盖 60 -> 80：按差值+20 判定，最终 80 <= 100
+    repo.reserve_quota("o2", uid, 80, 60, ts(2), ts(3600)).await.unwrap();
+    assert_eq!(repo.get_user(uid).await.unwrap().unwrap().used_bytes, 80);
+    repo.commit_upload("o2", uid, &path, 80, 60, None, None, ts(3)).await.unwrap();
+    assert_eq!(repo.get_user(uid).await.unwrap().unwrap().used_bytes, 80);
+    assert!(repo.reconcile_inv1().await.unwrap().is_empty());
+    // 覆盖 80 -> 100 成功，且不重复扣减
+    repo.reserve_quota("o3", uid, 100, 80, ts(4), ts(3600)).await.unwrap();
+    repo.commit_upload("o3", uid, &path, 100, 80, None, None, ts(5)).await.unwrap();
+    assert_eq!(repo.get_user(uid).await.unwrap().unwrap().used_bytes, 100);
+    assert!(repo.reconcile_inv1().await.unwrap().is_empty());
 }

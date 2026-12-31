@@ -1,7 +1,7 @@
 //! 认证接口（7.4）。
 
 use crate::dto::*;
-use crate::error::ApiError;
+use crate::error::{ApiError, PfsJson};
 use crate::state::{request_id_of, AppState, AuthUser, ClientMeta};
 use axum::extract::State;
 use axum::http::HeaderMap;
@@ -23,7 +23,7 @@ pub async fn login(
     State(st): State<Arc<AppState>>,
     headers: HeaderMap,
     meta: ClientMeta,
-    Json(req): Json<LoginReq>,
+    PfsJson(req): PfsJson<LoginReq>,
 ) -> Result<Json<LoginResp>, ApiError> {
     let now = st.now();
     let user = st
@@ -153,7 +153,7 @@ pub async fn register(
     State(st): State<Arc<AppState>>,
     headers: HeaderMap,
     meta: ClientMeta,
-    Json(req): Json<RegisterReq>,
+    PfsJson(req): PfsJson<RegisterReq>,
 ) -> Result<(axum::http::StatusCode, Json<RegisterResp>), ApiError> {
     let now = st.now();
     if !st.cfg.auth.allow_register {
@@ -281,7 +281,7 @@ pub async fn change_password(
     State(st): State<Arc<AppState>>,
     headers: HeaderMap,
     user: AuthUser,
-    Json(req): Json<ChangePasswordReq>,
+    PfsJson(req): PfsJson<ChangePasswordReq>,
 ) -> Result<axum::http::StatusCode, ApiError> {
     let now = st.now();
     let pw = req.old_password.clone();

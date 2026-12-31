@@ -50,6 +50,52 @@ impl SqliteRepo {
     pub fn pool(&self) -> &SqlitePool {
         &self.pool
     }
+
+    /// 从用户已提交预占中冲减指定字节（FIFO），保持 INV-1 恒等。
+    async fn release_committed_bytes(
+        tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+        user_id: i64,
+        amount: i64,
+    ) -> Result<(), PfsError> {
+        let mut remaining = amount;
+        if remaining <= 0 {
+            return Ok(());
+        }
+        let rows = sqlx::query(
+            "SELECT id, bytes FROM quota_reservations
+             WHERE user_id = ? AND state = 'committed' AND bytes > 0
+             ORDER BY created_at, id",
+        )
+        .bind(user_id)
+        .fetch_all(&mut **tx)
+        .await
+        .map_err(map_db_err)?;
+        for r in rows {
+            if remaining <= 0 {
+                break;
+            }
+            let rid: String = r.try_get("id").map_err(map_db_err)?;
+            let bytes: i64 = r.try_get("bytes").map_err(map_db_err)?;
+            let take = remaining.min(bytes);
+            let left = bytes - take;
+            if left == 0 {
+                sqlx::query("UPDATE quota_reservations SET state = 'released' WHERE id = ?")
+                    .bind(&rid)
+                    .execute(&mut **tx)
+                    .await
+                    .map_err(map_db_err)?;
+            } else {
+                sqlx::query("UPDATE quota_reservations SET bytes = ? WHERE id = ?")
+                    .bind(left)
+                    .bind(&rid)
+                    .execute(&mut **tx)
+                    .await
+                    .map_err(map_db_err)?;
+            }
+            remaining -= take;
+        }
+        Ok(())
+    }
 }
 
 // ---------- row mappers ----------
@@ -294,6 +340,35 @@ impl Repository for SqliteRepo {
         self.get_user(id)
             .await?
             .ok_or_else(|| PfsError::Internal("user vanished after update".into()))
+    }
+
+    async fn delete_user_purge(&self, id: i64) -> Result<(), PfsError> {
+        let _g = self.write_lock.lock().await;
+        let mut tx = self.pool.begin().await.map_err(map_db_err)?;
+        // 显式按依赖顺序清理，避免任何外键/级联配置差异导致残留。
+        sqlx::query("DELETE FROM quota_reservations WHERE user_id = ?")
+            .bind(id)
+            .execute(&mut *tx)
+            .await
+            .map_err(map_db_err)?;
+        sqlx::query("DELETE FROM shares WHERE owner_id = ? OR recipient_id = ?")
+            .bind(id)
+            .bind(id)
+            .execute(&mut *tx)
+            .await
+            .map_err(map_db_err)?;
+        sqlx::query("DELETE FROM files WHERE owner_id = ?")
+            .bind(id)
+            .execute(&mut *tx)
+            .await
+            .map_err(map_db_err)?;
+        sqlx::query("DELETE FROM users WHERE id = ?")
+            .bind(id)
+            .execute(&mut *tx)
+            .await
+            .map_err(map_db_err)?;
+        tx.commit().await.map_err(map_db_err)?;
+        Ok(())
     }
 
     async fn count_admins(&self) -> Result<i64, PfsError> {
@@ -639,12 +714,14 @@ impl Repository for SqliteRepo {
         upload_id: &str,
         user_id: i64,
         bytes: i64,
+        credit_bytes: i64,
         now: DateTime<Utc>,
         expires_at: DateTime<Utc>,
     ) -> Result<(), PfsError> {
         if bytes <= 0 {
             return Err(PfsError::BadRequest("bytes must be positive".into()));
         }
+        let credit = credit_bytes.max(0);
         let _g = self.write_lock.lock().await;
         let mut tx = self.pool.begin().await.map_err(map_db_err)?;
         sqlx::query(
@@ -659,13 +736,20 @@ impl Repository for SqliteRepo {
         .execute(&mut *tx)
         .await
         .map_err(map_db_err)?;
+        // 覆盖写时在预占事务内同步冲减旧文件占用，避免 used_bytes 中间态超过
+        // CHECK (used_bytes <= quota_bytes)，同时维持 INV-1 恒等。
+        if credit > 0 {
+            Self::release_committed_bytes(&mut tx, user_id, credit).await?;
+        }
         let res = sqlx::query(
-            "UPDATE users SET used_bytes = used_bytes + ?, updated_at = ?
-             WHERE id = ? AND quota_bytes > 0 AND used_bytes + ? <= quota_bytes",
+            "UPDATE users SET used_bytes = MAX(0, used_bytes - ? + ?), updated_at = ?
+             WHERE id = ? AND quota_bytes > 0 AND used_bytes - ? + ? <= quota_bytes",
         )
+        .bind(credit)
         .bind(bytes)
         .bind(fmt_ts(now))
         .bind(user_id)
+        .bind(credit)
         .bind(bytes)
         .execute(&mut *tx)
         .await
@@ -684,6 +768,7 @@ impl Repository for SqliteRepo {
         user_id: i64,
         path: &NormalizedPath,
         size_bytes: i64,
+        credit_bytes: i64,
         mime: Option<&str>,
         sha256: Option<&str>,
         now: DateTime<Utc>,
@@ -718,45 +803,9 @@ impl Repository for SqliteRepo {
             }
             None => (None, 0),
         };
-        if old_size > 0 {
-            // 覆盖写：旧文件占用的字节从已提交预占中冲减，保持 INV-1
-            // （used_bytes == sum(reserved+committed)）恒等。
-            let mut remaining = old_size;
-            let rows = sqlx::query(
-                "SELECT id, bytes FROM quota_reservations
-                 WHERE user_id = ? AND state = 'committed' AND bytes > 0
-                 ORDER BY created_at, id",
-            )
-            .bind(user_id)
-            .fetch_all(&mut *tx)
-            .await
-            .map_err(map_db_err)?;
-            for r in rows {
-                if remaining <= 0 {
-                    break;
-                }
-                let rid: String = r.try_get("id").map_err(map_db_err)?;
-                let bytes: i64 = r.try_get("bytes").map_err(map_db_err)?;
-                let take = remaining.min(bytes);
-                let left = bytes - take;
-                if left == 0 {
-                    sqlx::query(
-                        "UPDATE quota_reservations SET state = 'released' WHERE id = ?",
-                    )
-                    .bind(&rid)
-                    .execute(&mut *tx)
-                    .await
-                    .map_err(map_db_err)?;
-                } else {
-                    sqlx::query("UPDATE quota_reservations SET bytes = ? WHERE id = ?")
-                        .bind(left)
-                        .bind(&rid)
-                        .execute(&mut *tx)
-                        .await
-                        .map_err(map_db_err)?;
-                }
-                remaining -= take;
-            }
+        // 若预占阶段已冲减旧文件字节，则此处不再重复扣减。
+        if credit_bytes <= 0 && old_size > 0 {
+            Self::release_committed_bytes(&mut tx, user_id, old_size).await?;
             sqlx::query(
                 "UPDATE users SET used_bytes = MAX(0, used_bytes - ?), updated_at = ? WHERE id = ?",
             )

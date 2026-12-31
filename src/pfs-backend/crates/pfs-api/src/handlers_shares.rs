@@ -1,7 +1,7 @@
 //! 分享接口（7.7）。
 
 use crate::dto::*;
-use crate::error::ApiError;
+use crate::error::{ApiError, PfsJson};
 use crate::state::{request_id_of, AppState, AuthUser, ClientMeta};
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
@@ -35,7 +35,7 @@ pub async fn create_share(
     headers: HeaderMap,
     client: ClientMeta,
     user: AuthUser,
-    Json(req): Json<CreateShareReq>,
+    PfsJson(req): PfsJson<CreateShareReq>,
 ) -> Result<(StatusCode, Json<CreateShareResp>), ApiError> {
     let now = st.now();
     let path = normalize_user_path(&req.path).map_err(|e| ApiError::new(e, rid(&headers)))?;

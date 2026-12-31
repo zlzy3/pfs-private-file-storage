@@ -1,7 +1,7 @@
 //! 文件接口（7.6）：上传（预占→流式写入→提交）、下载（Range）、列表、stat、mkdir、move、delete、usage。
 
 use crate::dto::*;
-use crate::error::ApiError;
+use crate::error::{ApiError, PfsJson};
 use crate::state::{request_id_of, AppState, AuthUser, ClientMeta};
 use axum::body::Body;
 use axum::extract::{Query, State};
@@ -191,28 +191,32 @@ pub async fn upload(
             ));
         }
     }
-    // 同名存在且 overwrite=false → 409
-    if !q.overwrite {
-        if let Some(existing) = st
-            .repo
-            .get_file(user.id(), &path)
-            .await
-            .map_err(|e| ApiError::new(e, rid(&headers)))?
-        {
-            if existing.kind == FileKind::Dir {
-                return Err(ApiError::new(
-                    PfsError::Unprocessable("path is a directory".into()),
-                    rid(&headers),
-                ));
-            }
+    // 同名存在性检查 + 覆盖写时记录原文件字节，用于扣除旧占用
+    let existing = st
+        .repo
+        .get_file(user.id(), &path)
+        .await
+        .map_err(|e| ApiError::new(e, rid(&headers)))?;
+    let credit_bytes: i64 = match existing {
+        Some(ref f) if f.kind == FileKind::Dir => {
+            return Err(ApiError::new(
+                PfsError::Unprocessable("path is a directory".into()),
+                rid(&headers),
+            ));
+        }
+        Some(ref f) if !q.overwrite => {
             return Err(ApiError::new(
                 PfsError::Conflict("file exists".into()),
                 rid(&headers),
             ));
         }
-    }
-    // 配额预检（快速失败）
-    pfs_core::policy::check_quota(&user.0, content_length)
+        Some(ref f) => f.size_bytes.max(0),
+        None => 0,
+    };
+    // 配额预检（快速失败）：覆盖写按 used_bytes - old_size + new_size 判定
+    let mut quick_user = user.0.clone();
+    quick_user.used_bytes = (quick_user.used_bytes - credit_bytes).max(0);
+    pfs_core::policy::check_quota(&quick_user, content_length)
         .map_err(|e| ApiError::new(e, rid(&headers)))?;
 
     // 并发控制：全局 + 单用户（429）
@@ -230,7 +234,7 @@ pub async fn upload(
     let upload_id = uuid::Uuid::now_v7().to_string();
     let expires_at = now + chrono::Duration::hours(1);
     st.repo
-        .reserve_quota(&upload_id, user.id(), content_length, now, expires_at)
+        .reserve_quota(&upload_id, user.id(), content_length, credit_bytes, now, expires_at)
         .await
         .map_err(|e| ApiError::new(e, rid(&headers)))?;
 
@@ -313,6 +317,7 @@ pub async fn upload(
             user.id(),
             &path,
             content_length,
+            credit_bytes,
             None,
             Some(&sha),
             now,
@@ -518,7 +523,7 @@ pub async fn mkdir(
     State(st): State<Arc<AppState>>,
     headers: HeaderMap,
     user: AuthUser,
-    Json(req): Json<MkdirReq>,
+    PfsJson(req): PfsJson<MkdirReq>,
 ) -> Result<(StatusCode, Json<serde_json::Value>), ApiError> {
     let now = st.now();
     let path = norm(&req.path).map_err(|e| ApiError::new(e, rid(&headers)))?;
@@ -599,7 +604,7 @@ pub async fn move_file(
     State(st): State<Arc<AppState>>,
     headers: HeaderMap,
     user: AuthUser,
-    Json(req): Json<MoveReq>,
+    PfsJson(req): PfsJson<MoveReq>,
 ) -> Result<Json<MoveResp>, ApiError> {
     let now = st.now();
     let from = norm(&req.from).map_err(|e| ApiError::new(e, rid(&headers)))?;
@@ -794,15 +799,16 @@ pub async fn usage(
         .await
         .map_err(|e| ApiError::new(e, rid(&headers)))?
         .ok_or_else(|| ApiError::new(PfsError::NotFound("user not found".into()), rid(&headers)))?;
-    let s = st
+    // 当前用户未删除的文件数（不再误用全局 stats().files）
+    let count = st
         .repo
-        .stats()
+        .count_user_files(user.id())
         .await
         .map_err(|e| ApiError::new(e, rid(&headers)))?;
     Ok(Json(UsageResp {
         quota_bytes: u.quota_bytes,
         used_bytes: u.used_bytes,
-        file_count: s.files,
+        file_count: count,
     }))
 }
 
