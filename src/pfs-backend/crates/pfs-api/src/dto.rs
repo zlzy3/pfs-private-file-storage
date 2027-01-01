@@ -63,6 +63,7 @@ pub struct RegisterResp {
 #[derive(Debug, Serialize)]
 pub struct MeResp {
     pub id: i64,
+    pub uid: u32,
     pub username: String,
     pub role: String,
     pub status: String,
@@ -75,6 +76,7 @@ impl From<&User> for MeResp {
     fn from(u: &User) -> Self {
         MeResp {
             id: u.id,
+            uid: u.uid,
             username: u.username.clone(),
             role: u.role.as_str().to_string(),
             status: u.status.as_str().to_string(),
@@ -96,6 +98,7 @@ pub struct ChangePasswordReq {
 #[derive(Debug, Serialize)]
 pub struct AdminUserItem {
     pub id: i64,
+    pub uid: u32,
     pub username: String,
     pub role: String,
     pub status: String,
@@ -108,6 +111,7 @@ impl From<&User> for AdminUserItem {
     fn from(u: &User) -> Self {
         AdminUserItem {
             id: u.id,
+            uid: u.uid,
             username: u.username.clone(),
             role: u.role.as_str().to_string(),
             status: u.status.as_str().to_string(),

@@ -445,6 +445,216 @@ function quotaToBytes(fd, maxBytes = null) {
 function alertInfo(title, text) {
   return `<div class="alert alert-info"><div><b>${esc(title)}</b>${esc(text)}</div></div>`;
 }
+function joinSegments(base, segs) {
+  return segs.reduce((p, s) => joinPath(p, s), base);
+}
+function sanitizeRelPath(rel) {
+  const segs = String(rel || '').split('/').filter(s => s && s !== '.' && s !== '..');
+  if (!segs.length) return null;
+  if (segs.some(s => /[\\/\x00-\x1f\x7f%]/.test(s) || s === '.trash')) return null;
+  return segs.join('/');
+}
+async function readDirEntry(entry, prefix) {
+  const reader = entry.createReader();
+  const out = [];
+  for (;;) {
+    const batch = await new Promise((res, rej) => reader.readEntries(res, rej));
+    if (!batch.length) break;
+    for (const e of batch) {
+      const p = prefix + '/' + e.name;
+      if (e.isFile) {
+        const file = await new Promise((res, rej) => e.file(res, rej));
+        out.push({ file, rel: p.replace(/^\/+/, '') });
+      } else if (e.isDirectory) {
+        out.push(...await readDirEntry(e, p));
+      }
+    }
+  }
+  return out;
+}
+function openUploadModal(usage) {
+  const MAX_FILES = 500;
+  const MAX_FILE_BYTES = 2 * 1024 ** 3;
+  const remain = Math.max(0, usage.quota_bytes - usage.used_bytes);
+  const ctx = { usage };
+  let mode = 'file';
+  let picked = [];
+  let formRef = null;
+
+  function renderList() {
+    if (!formRef) return;
+    const summary = formRef.querySelector('#u-summary');
+    const list = formRef.querySelector('#u-list');
+    const submit = formRef.querySelector('[data-submit]');
+    if (!picked.length) {
+      summary.hidden = true; list.hidden = true;
+      submit.disabled = false; submit.textContent = '开始上传';
+      return;
+    }
+    const total = picked.reduce((s, x) => s + x.file.size, 0);
+    const dirs = new Set();
+    picked.forEach(x => {
+      const parts = x.rel.split('/');
+      for (let i = 1; i < parts.length; i++) dirs.add(parts.slice(0, i).join('/'));
+    });
+    summary.hidden = false;
+    summary.innerHTML = `<span>已选择 <b>${picked.length}</b> 项${dirs.size ? ` · <b>${dirs.size}</b> 个目录` : ''}</span>
+      <span>合计 ${esc(fmtSize(total))} · 剩余配额 ${esc(fmtSize(remain))}</span>`;
+    const shown = picked.slice(0, 60).map((x, i) =>
+      `<div class="upload-item" data-ui="${i}"><span class="u-name" title="${esc(x.rel)}">${esc(x.rel)}</span>
+        <span class="u-size">${esc(fmtSize(x.file.size))}</span><span class="u-status">待上传</span></div>`).join('');
+    list.hidden = false;
+    list.innerHTML = shown + (picked.length > 60 ? `<div class="upload-item"><span class="u-name">…其余 ${picked.length - 60} 项</span></div>` : '');
+    submit.disabled = false;
+    submit.textContent = `开始上传（${picked.length} 项）`;
+  }
+  function setStatus(idx, cls, text) {
+    const el = formRef.querySelector('.upload-item[data-ui="' + idx + '"] .u-status');
+    if (el) { el.className = 'u-status ' + cls; el.textContent = text; }
+  }
+
+  openModal({
+    title: '上传', sub: '按原目录结构写入你的独立存储根目录', large: true,
+    body: `<div class="upload-mode" role="tablist" aria-label="上传方式">
+        <button type="button" class="on" data-umode="file" role="tab" aria-selected="true">上传文件</button>
+        <button type="button" data-umode="folder" role="tab" aria-selected="false">上传文件夹</button>
+      </div>
+      <div class="upload-drop" id="u-drop" tabindex="0" role="button" aria-label="选择上传内容">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+          <path d="M12 16V4m0 0L7 9m5-5l5 5"/><path d="M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3"/>
+        </svg>
+        <div class="u-title" id="u-drop-title">拖拽文件到此处，或点击选择</div>
+        <div class="u-sub" id="u-drop-sub">支持多选 · 单文件不超过 2 GiB · 最多 500 项</div>
+        <input type="file" id="u-picker" class="u-hidden" multiple>
+      </div>
+      <div class="field"><label for="u-subdir">目标子目录（相对当前目录，可选）</label>
+        <input id="u-subdir" class="input" name="subdir" placeholder="留空则上传到当前目录">
+        <p class="field-hint">当前目录：<code class="mono">${esc(state.path)}</code></p></div>
+      <div id="u-summary" class="upload-summary" hidden></div>
+      <div id="u-list" class="upload-list" hidden></div>
+      <div id="u-progress" class="upload-progress" hidden>
+        <div class="u-label">上传进度</div><progress class="bar" max="1" value="0"></progress>
+      </div>
+      <label class="field check-row"><input type="checkbox" name="overwrite" value="1"> 覆盖同名文件（不勾选时同名文件会被拒绝）</label>
+      ${alertInfo('当前剩余配额', fmtSize(remain) + ' / 总额 ' + fmtSize(usage.quota_bytes))}`,
+    submitLabel: '开始上传', ctx,
+    onOpen: form => {
+      formRef = form;
+      const picker = form.querySelector('#u-picker');
+      const drop = form.querySelector('#u-drop');
+      const title = form.querySelector('#u-drop-title');
+      const sub = form.querySelector('#u-drop-sub');
+      const submit = form.querySelector('[data-submit]');
+      function setMode(m) {
+        mode = m; picked = [];
+        form.querySelectorAll('[data-umode]').forEach(b => {
+          const on = b.dataset.umode === m;
+          b.classList.toggle('on', on); b.setAttribute('aria-selected', on ? 'true' : 'false');
+        });
+        if (m === 'folder') picker.setAttribute('webkitdirectory', '');
+        else picker.removeAttribute('webkitdirectory');
+        picker.multiple = true; picker.value = '';
+        title.textContent = m === 'folder' ? '拖拽文件夹到此处，或点击选择文件夹' : '拖拽文件到此处，或点击选择';
+        sub.textContent = m === 'folder' ? '保留原有目录结构 · 单文件不超过 2 GiB · 最多 500 项'
+          : '支持多选 · 单文件不超过 2 GiB · 最多 500 项';
+        renderList();
+      }
+      function accept(items) {
+        let rejected = 0;
+        for (const x of items) {
+          const rel = sanitizeRelPath(x.rel);
+          if (!rel || x.file.size > MAX_FILE_BYTES) { rejected++; continue; }
+          picked.push({ file: x.file, rel });
+        }
+        if (picked.length > MAX_FILES) { picked = picked.slice(0, MAX_FILES); rejected++; }
+        picked.sort((a, b) => a.rel.localeCompare(b.rel));
+        if (rejected) toast('已跳过 ' + rejected + ' 项（名称不合法、超过 2 GiB 或超出 500 项上限）', true);
+        renderList();
+      }
+      form.querySelectorAll('[data-umode]').forEach(b => b.onclick = () => setMode(b.dataset.umode));
+      drop.onclick = () => picker.click();
+      drop.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); picker.click(); } };
+      picker.onchange = () => {
+        accept([...picker.files].map(f => ({ file: f, rel: mode === 'folder' ? (f.webkitRelativePath || f.name) : f.name })));
+        picker.value = '';
+      };
+      drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('drag'); });
+      drop.addEventListener('dragleave', e => { if (!drop.contains(e.relatedTarget)) drop.classList.remove('drag'); });
+      drop.addEventListener('dragend', () => drop.classList.remove('drag'));
+      drop.addEventListener('drop', async e => {
+        e.preventDefault(); drop.classList.remove('drag');
+        const dt = e.dataTransfer;
+        if (dt && dt.items && dt.items.length && typeof dt.items[0].webkitGetAsEntry === 'function') {
+          const entries = [...dt.items].map(i => i.webkitGetAsEntry()).filter(Boolean);
+          if (entries.length) {
+            const out = [];
+            for (const en of entries) {
+              if (en.isFile) out.push({ file: await new Promise((res, rej) => en.file(res, rej)), rel: en.name });
+              else if (en.isDirectory) out.push(...await readDirEntry(en, en.name));
+            }
+            accept(out); return;
+          }
+        }
+        accept([...(dt ? dt.files : [])].map(f => ({ file: f, rel: mode === 'folder' && f.webkitRelativePath ? f.webkitRelativePath : f.name })));
+      });
+      setMode('file');
+    },
+    onSubmit: async (fd, form) => {
+      if (!picked.length) throw new Error('请先选择要上传的文件或文件夹');
+      const subdir = sanitizeRelPath(fd.get('subdir')) || '';
+      const overwrite = fd.get('overwrite') ? 'true' : 'false';
+      const total = picked.reduce((s, x) => s + x.file.size, 0);
+      if (total > remain) {
+        const e = makeError('quota exceeded', 413, 'PFS-0413');
+        e.size = total; throw e;
+      }
+      const prog = form.querySelector('#u-progress');
+      const bar = prog.querySelector('.bar');
+      const label = prog.querySelector('.u-label');
+      prog.hidden = false; bar.max = picked.length; bar.value = 0;
+      const createdDirs = new Set();
+      let okCount = 0, failCount = 0;
+      for (let i = 0; i < picked.length; i++) {
+        const item = picked[i];
+        const segs = [...(subdir ? subdir.split('/') : []), ...item.rel.split('/')];
+        label.textContent = `正在上传 ${i + 1} / ${picked.length} · ${item.rel}`;
+        setStatus(i, 'run', '上传中');
+        try {
+          for (let d = 1; d < segs.length; d++) {
+            const dir = joinSegments(state.path, segs.slice(0, d));
+            if (createdDirs.has(dir)) continue;
+            await api('POST', '/files/mkdir', { path: dir }).catch(err => {
+              if (err.status === 409) return;
+              throw err;
+            });
+            createdDirs.add(dir);
+          }
+          const target = joinSegments(state.path, segs);
+          let credit = 0;
+          if (overwrite === 'true') {
+            const existing = await api('GET', '/files/stat?path=' + encodeURIComponent(target))
+              .catch(e => { if (e.status === 404) return null; throw e; });
+            if (existing && existing.kind === 'file') credit = existing.size_bytes || 0;
+          }
+          try {
+            await api('PUT', '/files/content?path=' + encodeURIComponent(target) + '&overwrite=' + overwrite, item.file);
+          } catch (err) {
+            if (err.code === 'PFS-0413') { err.size = item.file.size; err.credit = credit; }
+            throw err;
+          }
+          okCount++; setStatus(i, 'ok', '已完成');
+        } catch (err) {
+          failCount++; setStatus(i, 'err', '失败');
+          toast(item.rel + '：' + explainError(err, ctx), true);
+        }
+        bar.value = i + 1;
+      }
+      label.textContent = `已完成 ${okCount} / ${picked.length}${failCount ? `，失败 ${failCount}` : ''} · 共 ${fmtSize(total)}`;
+      if (okCount) { toast('已上传 ' + okCount + ' 个文件' + (failCount ? `，${failCount} 个失败` : ''), failCount > 0); renderFiles(); }
+      if (failCount) return false;
+    },
+  });
+}
 
 /* ---------- 我的文件 ---------- */
 async function renderFiles() {
@@ -458,7 +668,7 @@ async function renderFiles() {
     if (!isCurrent(load.seq)) return;
     state.usage = usage;
     setPageHead('我的文件', state.path === '/' ? '根目录 · 独立存储根目录按 uid 隔离' : state.path,
-      '<button class="btn btn-secondary" id="btn-mkdir">新建目录</button><button class="btn btn-primary" id="btn-upload">上传文件</button>');
+      '<button class="btn btn-secondary" id="btn-mkdir">新建目录</button><button class="btn btn-primary" id="btn-upload">上传</button>');
     const parts = state.path.split('/').filter(Boolean);
     const crumbs = ['<button data-go="/">根目录</button>'];
     parts.forEach((_, i) => {
@@ -513,36 +723,7 @@ async function renderFiles() {
         toast('目录已创建'); renderFiles();
       },
     });
-    $('#btn-upload').onclick = () => openModal({
-      title: '上传文件', sub: '文件将写入你的独立存储根目录', large: true,
-      body: `<div class="field"><label for="f-file">选择文件</label><input id="f-file" class="input" type="file" name="file" required></div>
-        <div class="field"><label for="f-rel">目标路径（相对当前目录，可选）</label><input id="f-rel" class="input" name="rel" placeholder="留空则用原文件名"></div>
-        <label class="field check-row"><input type="checkbox" name="overwrite" value="1"> 覆盖同名文件（不勾选时同名文件会被拒绝）</label>
-        ${alertInfo('当前剩余配额', fmtSize(Math.max(0, usage.quota_bytes - usage.used_bytes)) + ' / 总额 ' + fmtSize(usage.quota_bytes))}`,
-      submitLabel: '上传', ctx: { usage },
-      onSubmit: async fd => {
-        const file = fd.get('file'); if (!file || !file.size) throw new Error('请选择非空文件');
-        const rel = String(fd.get('rel') || '').trim() || file.name;
-        const target = rel.startsWith('/') ? rel : joinPath(state.path, rel);
-        const overwrite = fd.get('overwrite') ? 'true' : 'false';
-        // 覆盖写按「当前已用 - 原文件大小 + 新文件大小」校验，与服务端一致
-        let credit = 0;
-        if (overwrite === 'true') {
-          const existing = await api('GET', '/files/stat?path=' + encodeURIComponent(target))
-            .catch(e => { if (e.status === 404) return null; throw e; });
-          if (existing && existing.kind === 'file') credit = existing.size_bytes || 0;
-        }
-        const remain = usage.quota_bytes - usage.used_bytes + credit;
-        if (file.size > remain) {
-          const e = makeError('quota exceeded', 413, 'PFS-0413');
-          e.size = file.size; e.credit = credit;
-          throw e;
-        }
-        try { await api('PUT', '/files/content?path=' + encodeURIComponent(target) + '&overwrite=' + overwrite, file); }
-        catch (err) { if (err.code === 'PFS-0413') { err.size = file.size; err.credit = credit; } throw err; }
-        toast('上传成功'); renderFiles();
-      },
-    });
+    $('#btn-upload').onclick = () => openUploadModal(usage);
   } catch (err) {
     load.done();
     if (!isCurrent(load.seq)) return;
@@ -660,12 +841,12 @@ function filteredUsers() {
   else if (f.tab === 'disabled') list = list.filter(u => u.status !== 'active');
   const q = f.q.trim().toLowerCase();
   if (q) {
-    list = list.filter(u => u.username.toLowerCase().includes(q) || ('#' + u.id).includes(q));
+    list = list.filter(u => u.username.toLowerCase().includes(q) || ('#' + u.id).includes(q) || String(u.uid).includes(q));
   }
   const dir = f.dir === 'asc' ? 1 : -1;
   list.sort((a, b) => {
-    const ka = f.sort === 'created_at' ? a.created_at : f.sort === 'quota_bytes' ? a.quota_bytes : f.sort === 'used_bytes' ? a.used_bytes : a.username.toLowerCase();
-    const kb = f.sort === 'created_at' ? b.created_at : f.sort === 'quota_bytes' ? b.quota_bytes : f.sort === 'used_bytes' ? b.used_bytes : b.username.toLowerCase();
+    const ka = f.sort === 'created_at' ? a.created_at : f.sort === 'quota_bytes' ? a.quota_bytes : f.sort === 'used_bytes' ? a.used_bytes : f.sort === 'uid' ? a.uid : a.username.toLowerCase();
+    const kb = f.sort === 'created_at' ? b.created_at : f.sort === 'quota_bytes' ? b.quota_bytes : f.sort === 'used_bytes' ? b.used_bytes : f.sort === 'uid' ? b.uid : b.username.toLowerCase();
     return ka < kb ? -dir : ka > kb ? dir : 0;
   });
   return list;
@@ -682,6 +863,9 @@ function renderUserTable() {
   const rows = slice.map(u => `<tr>
     <td data-label="用户"><div class="user-cell"><span class="avatar">${esc(initials(u.username))}</span>
       <div><b title="${esc(u.username)}">${esc(u.username)}</b><small>#${u.id}</small></div></div></td>
+    <td data-label="UID / 服务器目录" class="mono-cell"><div class="uid-cell"><b>${esc(u.uid)}</b>
+      <button class="btn btn-ghost btn-sm" data-copy-root="${esc(u.uid)}" title="复制服务器目录路径">复制</button></div>
+      <small>/srv/pfs/data/users/${esc(u.uid)}</small></td>
     <td data-label="角色">${badgeRole(u.role)}</td>
     <td data-label="状态">${badgeStatus(u.status)}</td>
     <td data-label="已用 / 配额">${quotaMeter(u.used_bytes, u.quota_bytes)}</td>
@@ -692,13 +876,13 @@ function renderUserTable() {
     </div></td></tr>`).join('');
   let body = '';
   if (!state.users.length) {
-    body = '<tr><td colspan="6">' + emptyState('还没有用户', '创建第一个用户后，系统会自动为其分配独立存储根目录与配额。',
+    body = '<tr><td colspan="7">' + emptyState('还没有用户', '创建第一个用户后，系统会自动为其分配独立存储根目录与配额。',
       '<button class="btn btn-primary" id="empty-create">创建用户</button>') + '</td></tr>';
   } else if (!list.length) {
     const isSearch = !!f.q.trim();
-    body = '<tr><td colspan="6">' + emptyState(
+    body = '<tr><td colspan="7">' + emptyState(
       isSearch ? '没有匹配「' + f.q.trim() + '」的用户' : (f.tab === 'disabled' ? '没有已禁用的用户' : '没有管理员'),
-      isSearch ? '请检查用户名拼写，或按编号 #id 搜索。' : '当前筛选条件下没有用户。',
+      isSearch ? '请检查用户名拼写，或按编号 #id、UID 搜索。' : '当前筛选条件下没有用户。',
       '<button class="btn btn-secondary" id="empty-clear">清除筛选</button>') + '</td></tr>';
   } else {
     body = rows;
@@ -712,6 +896,7 @@ function renderUserTable() {
   </div>` : '';
   $('#user-table').innerHTML = `<div class="tbl-wrap"><table class="tbl">
     <thead><tr><th scope="col" aria-sort="${sortAttr('username')}">${sortBtn('username', '用户')}</th>
+      <th scope="col" aria-sort="${sortAttr('uid')}">${sortBtn('uid', 'UID / 服务器目录')}</th>
       <th scope="col">角色</th><th scope="col">状态</th>
       <th scope="col" aria-sort="${sortAttr('used_bytes')}">${sortBtn('used_bytes', '已用 / 配额')}</th>
       <th scope="col" aria-sort="${sortAttr('created_at')}">${sortBtn('created_at', '创建时间')}</th>
@@ -723,6 +908,12 @@ function renderUserTable() {
     renderUserTable();
   });
   $$('#user-table [data-page]').forEach(b => b.onclick = () => { f.page = Number(b.dataset.page); renderUserTable(); });
+  $$('#user-table [data-copy-root]').forEach(b => b.onclick = () => {
+    const p = '/srv/pfs/data/users/' + b.dataset.copyRoot;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(p).then(() => toast('已复制服务器目录：' + p)).catch(() => toast('服务器目录：' + p));
+    } else toast('服务器目录：' + p);
+  });
   $$('#user-table [data-edit]').forEach(b => b.onclick = () => openUserDrawer(Number(b.dataset.edit)));
   $$('#user-table [data-pass]').forEach(b => b.onclick = () => openResetPasswordModal(Number(b.dataset.pass), b.dataset.name));
   const ec = $('#empty-create'); if (ec) ec.onclick = () => openCreateUserModal();
@@ -773,7 +964,7 @@ async function renderUsers() {
       </div>
         <div class="card-head sep-top">
           <div class="search"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
-            <input id="user-search" class="input" type="search" placeholder="搜索用户名或 #id" value="${esc(f.q)}" aria-label="搜索用户"></div>
+            <input id="user-search" class="input" type="search" placeholder="搜索用户名、#id 或 UID" value="${esc(f.q)}" aria-label="搜索用户"></div>
           <button class="btn btn-secondary btn-sm" id="btn-export-users">导出全部 CSV</button>
         </div>
         <div id="user-table"></div>
@@ -785,8 +976,8 @@ async function renderUsers() {
     $('#user-search').addEventListener('input', e => { f.q = e.target.value; f.page = 1; renderUserTable(); });
     $('#btn-export-users').onclick = () => {
       const all = state.users;
-      downloadCsv('pfs-users.csv', ['id', 'username', 'role', 'status', 'used_bytes', 'quota_bytes', 'created_at'],
-        all.map(u => [u.id, u.username, u.role, u.status, u.used_bytes, u.quota_bytes, u.created_at]));
+      downloadCsv('pfs-users.csv', ['id', 'username', 'uid', 'role', 'status', 'used_bytes', 'quota_bytes', 'created_at'],
+        all.map(u => [u.id, u.username, u.uid, u.role, u.status, u.used_bytes, u.quota_bytes, u.created_at]));
     };
     renderUserTable();
     if (state.statsTimer) clearInterval(state.statsTimer);
@@ -840,8 +1031,9 @@ function openUserDrawer(userId) {
     已用 ${esc(fmtSize(u.used_bytes))} / ${esc(fmtSize(u.quota_bytes))}（${Math.round(pct)}%）。调整后下一次上传即生效。</div></div>`
     : alertInfo('配额调整即时生效', '修改后下一次上传即按新配额判定，无需重启服务，已有文件不受影响。');
   openDrawer({
-    title: u.username, sub: `#${u.id} · 创建于 ${fmtDate(u.created_at)}`,
+    title: u.username, sub: `#${u.id} · UID ${u.uid} · 创建于 ${fmtDate(u.created_at)}`,
     body: `${warn}
+      <p class="field-hint">服务器目录：<code class="mono">/srv/pfs/data/users/${esc(u.uid)}</code>（权限 0700，仅该 UID 进程可访问）</p>
       <div class="field"><label for="d-role">角色</label>
         <select id="d-role" class="input" name="role"><option value="user"${u.role === 'user' ? ' selected' : ''}>user</option>
           <option value="admin"${u.role === 'admin' ? ' selected' : ''}>admin</option></select>
