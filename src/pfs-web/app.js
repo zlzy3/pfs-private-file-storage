@@ -33,7 +33,7 @@ function fmtSize(n) {
   const abs = Math.abs(Number(n));
   let v = abs / 1024, i = 0;
   if (v < 1) return sign + abs + ' B';
-  const u = ['KB', 'MB', 'GB', 'TB'];
+  const u = ['KiB', 'MiB', 'GiB', 'TiB'];
   while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
   return sign + v.toFixed(v >= 100 ? 0 : 1) + ' ' + u[i];
 }
@@ -75,7 +75,7 @@ function explainError(err, ctx = {}) {
         const extra = credit ? `，覆盖原文件可释放 ${fmtSize(credit)}` : '';
         return `配额不足：本次上传 ${fmtSize(size)}，可用配额 ${fmtSize(remain)}（已用 ${fmtSize(ctx.usage.used_bytes)} / 总额 ${fmtSize(ctx.usage.quota_bytes)}${extra}）。请删除多余文件或联系管理员调高配额`;
       }
-      if (/too large|max_file|max body/i.test(detail)) return '文件超过单文件大小上限（2 GB）';
+      if (/too large|max_file|max body/i.test(detail)) return '文件超过单文件大小上限（2 GiB）';
       return '配额不足：请删除多余文件或联系管理员调高配额';
     }
     case 'PFS-0429': return '操作过于频繁，请稍后再试';
@@ -420,21 +420,22 @@ function downloadCsv(name, headers, rows) {
 function joinPath(dir, name) {
   return (dir === '/' ? '' : dir.replace(/\/$/, '')) + '/' + name.replace(/^\/+/, '');
 }
-function quotaFields(defaultBytes = 0, allocatableBytes = null) {
+function quotaFields(defaultBytes = 0, allocatableBytes = null, extraHint = '') {
   const mb = defaultBytes / 1024 ** 2;
-  const unit = mb >= 1024 ? 'GB' : 'MB';
-  const val = unit === 'GB' ? (mb / 1024) : mb;
+  const unit = mb >= 1024 ? 'GiB' : 'MiB';
+  const val = unit === 'GiB' ? (mb / 1024) : mb;
   const hint = allocatableBytes === null ? '' : '，可分配上限 ' + fmtSize(Math.max(0, allocatableBytes));
   return `<div class="field"><label for="f-quota">配额（数值 + 单位）</label>
     <div class="quota-row"><input id="f-quota" class="input" name="quota" type="number" min="0" step="any" value="${val ? val.toFixed(2) : ''}" required>
-    <select class="input" name="unit" aria-label="配额单位"><option value="MB"${unit === 'MB' ? ' selected' : ''}>MB</option>
-    <option value="GB"${unit === 'GB' ? ' selected' : ''}>GB</option></select></div>
-    <p class="field-hint">当前：${esc(fmtSize(defaultBytes))}${esc(hint)} · 调整后下一次上传即生效</p></div>`;
+    <select class="input" name="unit" aria-label="配额单位"><option value="MiB"${unit === 'MiB' ? ' selected' : ''}>MiB</option>
+    <option value="GiB"${unit === 'GiB' ? ' selected' : ''}>GiB</option></select></div>
+    <p class="field-hint">当前：${esc(fmtSize(defaultBytes))}${esc(hint)} · 调整后下一次上传即生效${extraHint ? ' · ' + esc(extraHint) : ''}</p></div>`;
 }
 function quotaToBytes(fd, maxBytes = null) {
   const n = Number(fd.get('quota'));
   if (!Number.isFinite(n) || n < 0) throw new Error('配额必须是非负数');
-  const bytes = Math.round(n * (fd.get('unit') === 'GB' ? 1024 ** 3 : 1024 ** 2));
+  const unit = fd.get('unit');
+  const bytes = Math.round(n * (unit === 'GiB' || unit === 'GB' ? 1024 ** 3 : 1024 ** 2));
   if (maxBytes !== null && bytes > maxBytes) {
     const delta = Math.round(bytes - maxBytes);
     throw new Error('超出可分配空间：已分配配额总和不能超过存储池（超出 ' + fmtSize(delta) + '，当前可分配上限 ' + fmtSize(Math.max(0, maxBytes)) + '）');
@@ -835,7 +836,6 @@ function openUserDrawer(userId) {
   const stats = state.stats;
   const pct = u.quota_bytes > 0 ? u.used_bytes / u.quota_bytes * 100 : 0;
   const maxQuota = stats ? stats.allocatable_bytes + u.quota_bytes : null;
-  const quotaGb = (u.quota_bytes / 1024 ** 3).toFixed(2);
   const warn = pct >= 80 ? `<div class="alert alert-warn"><div><b>${pct >= 100 ? '配额已满' : '配额即将用尽'}</b>
     已用 ${esc(fmtSize(u.used_bytes))} / ${esc(fmtSize(u.quota_bytes))}（${Math.round(pct)}%）。调整后下一次上传即生效。</div></div>`
     : alertInfo('配额调整即时生效', '修改后下一次上传即按新配额判定，无需重启服务，已有文件不受影响。');
@@ -846,9 +846,7 @@ function openUserDrawer(userId) {
         <select id="d-role" class="input" name="role"><option value="user"${u.role === 'user' ? ' selected' : ''}>user</option>
           <option value="admin"${u.role === 'admin' ? ' selected' : ''}>admin</option></select>
         <p class="field-hint">变更后该用户下一次请求即按新角色鉴权；降级管理员需二次确认。</p></div>
-      <div class="field"><label for="d-quota">配额（GiB）</label>
-        <input id="d-quota" class="input" name="quota" type="number" min="0" step="any" value="${quotaGb}" required>
-        <p class="field-hint">当前已用 ${esc(fmtSize(u.used_bytes))}；新配额低于已用量时允许保存，但会禁止新上传。${maxQuota !== null ? '可分配上限 ' + esc(fmtSize(Math.max(0, maxQuota))) : ''}</p></div>
+      ${quotaFields(u.quota_bytes, maxQuota, '新配额低于已用量时允许保存，但会禁止新上传')}
       <div class="field"><label>账号状态</label>
         <div class="status-row"><button type="button" class="switch ${u.status === 'active' ? 'on' : ''}" id="d-status-switch" aria-label="切换账号状态"><i></i></button>
           <b id="d-status-text">${u.status === 'active' ? '启用' : '已禁用'}</b></div>

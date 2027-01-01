@@ -39,7 +39,8 @@ server {
 
 ## 说明
 
-- 静态资源通过 `?v=14` 做缓存刷新；发布新版本时同步递增 `index.html` 与 `app.js` 中的版本号。
+- 静态资源通过 `?v=15` 做缓存刷新；发布新版本时同步递增 `index.html` 中的版本号。
+- 配额输入与展示统一使用二进制单位 `MiB` / `GiB`（1024 进制），创建用户与编辑用户共用同一套单位选择器。
 - 所有请求使用 `cache: 'no-store'`，避免浏览器缓存导致越权或统计不刷新。
 - 会话令牌保存在 `localStorage`，JWT 有效期 30 分钟；退出时调用 `/api/v1/auth/logout` 并清空本地存储、DOM 与定时器，同时通过 `storage` 事件同步其他标签页。
 - 因 CSP 限制，页面不使用 inline style / inline script。
