@@ -49,6 +49,7 @@ cp src/pfs-web/* /var/www/pfs/
 - 后端说明：[`src/pfs-backend/README.md`](src/pfs-backend/README.md)
 - 前端说明：[`src/pfs-web/README.md`](src/pfs-web/README.md)
 - 部署指南：[`src/pfs-backend/deploy/DEPLOY.md`](src/pfs-backend/deploy/DEPLOY.md)
+- 运维手册：[`docs/ops-runbook.md`](docs/ops-runbook.md)
 - 测试包说明：[`tests/pfs-test-package/README.md`](tests/pfs-test-package/README.md)
 - 测试报告：[`docs/test-report.md`](docs/test-report.md)
 - 设计还原度：[`docs/fidelity.md`](docs/fidelity.md)
